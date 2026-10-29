@@ -401,7 +401,26 @@ export function fetchLibraryItems(userId?: string, language = "pt-BR"): Promise<
   return promise;
 }
 
+/**
+ * INSTRUMENTAÇÃO TEMPORÁRIA (branch de teste
+ * `test/auto-refresh-lock-instrumentation`, NÃO publicar) — mede a
+ * duração total de `fetchLibraryItemsUncached` (Perfil/Biblioteca e,
+ * indiretamente, Em breve — que depende da mesma lista de séries) pra
+ * cruzar com `[perf-test][auth]` de `lib/supabase.ts` e confirmar (ou
+ * descartar) se um travamento aqui coincide no tempo com uma renovação
+ * de token presa. Nenhuma mudança de lógica — só volta a função
+ * original envolta em medição de tempo.
+ */
 async function fetchLibraryItemsUncached(userId?: string, language = "pt-BR"): Promise<LibraryItem[]> {
+  const inicioPerfTest = Date.now();
+  try {
+    return await fetchLibraryItemsUncachedReal(userId, language);
+  } finally {
+    console.log(`[perf-test][lib] fetchLibraryItemsUncached levou ${Date.now() - inicioPerfTest}ms (início=${inicioPerfTest})`);
+  }
+}
+
+async function fetchLibraryItemsUncachedReal(userId?: string, language = "pt-BR"): Promise<LibraryItem[]> {
   let targetUserId = userId;
   if (!targetUserId) {
     const {

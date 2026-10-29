@@ -28,6 +28,7 @@ import { colors } from "@/lib/theme";
 import { markFontsReady } from "@/lib/appReady";
 import { useInAppUpdateCheck } from "@/lib/inAppUpdate";
 import { useOtaUpdateCheck } from "@/lib/otaUpdate";
+import { useSupabaseAutoRefresh } from "@/lib/supabase";
 import { installGlobalErrorHandler } from "@/lib/globalErrorHandler";
 
 /**
@@ -289,6 +290,16 @@ export default function RootLayout() {
    * mesmo motivo de morar no layout raiz — precisa rodar em toda tela.
    */
   useOtaUpdateCheck();
+  /**
+   * PORTADO de `7e61cf4` (branch de teste
+   * `test/auto-refresh-lock-instrumentation`, NÃO é a branch estável) —
+   * liga/desliga o timer interno de renovação do token Supabase ao
+   * sair/voltar de segundo plano. Ver comentário completo em
+   * `lib/supabase.ts`, `useSupabaseAutoRefresh`. Mesmo motivo de morar no
+   * layout raiz que os hooks acima: precisa existir em toda tela,
+   * registrado uma única vez pra vida inteira do app.
+   */
+  useSupabaseAutoRefresh();
   /**
    * O ALVO DE DESFOQUE DA BARRA subiu junto com ela (estava em
    * `app/(tabs)/_layout.tsx`). Os dois precisam andar juntos: o

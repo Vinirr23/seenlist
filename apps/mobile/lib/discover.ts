@@ -28,11 +28,22 @@ interface DiscoverListResponse {
 
 /** Idêntico a lib/queries/discover.ts do web — mesma rota (/api/tmdb/explore, já liberada no middleware pro app nativo). */
 export async function fetchDiscoverList(list: DiscoverListKey, language?: string): Promise<DiscoverItem[]> {
-  const languageParam = language ? `&language=${encodeURIComponent(language)}` : "";
-  const response = await fetch(`${SITE_URL}/api/tmdb/explore?list=${list}${languageParam}`);
-  if (!response.ok) throw new Error("discover fetch failed");
-  const data = (await response.json()) as DiscoverListResponse;
-  return data.items;
+  /**
+   * INSTRUMENTAÇÃO TEMPORÁRIA (branch de teste
+   * `test/auto-refresh-lock-instrumentation`, NÃO publicar) — mede a
+   * duração da busca principal do Explorar, pra cruzar com
+   * `[perf-test][auth]`/`[perf-test][lib]`.
+   */
+  const inicioPerfTest = Date.now();
+  try {
+    const languageParam = language ? `&language=${encodeURIComponent(language)}` : "";
+    const response = await fetch(`${SITE_URL}/api/tmdb/explore?list=${list}${languageParam}`);
+    if (!response.ok) throw new Error("discover fetch failed");
+    const data = (await response.json()) as DiscoverListResponse;
+    return data.items;
+  } finally {
+    console.log(`[perf-test][discover] fetchDiscoverList(${list}) levou ${Date.now() - inicioPerfTest}ms (início=${inicioPerfTest})`);
+  }
 }
 
 /**
@@ -149,25 +160,36 @@ export async function fetchSimilarDiscoverListPage(
  * resposta pronta antes de desenhar qualquer botão.
  */
 export async function fetchLibraryStatusesFor(items: { mediaType: "movie" | "series"; id: number }[]): Promise<Map<string, string>> {
-  const result = new Map<string, string>();
-  const {
-    data: { user },
-  } = await getCurrentAuthUser();
-  if (!user) return result;
+  /**
+   * INSTRUMENTAÇÃO TEMPORÁRIA (branch de teste
+   * `test/auto-refresh-lock-instrumentation`, NÃO publicar) — mede a
+   * duração total (sessão + consultas de status) do caminho do Explorar
+   * que passa por `getCurrentAuthUser`, pra cruzar com `[perf-test][auth]`.
+   */
+  const inicioPerfTest = Date.now();
+  try {
+    const result = new Map<string, string>();
+    const {
+      data: { user },
+    } = await getCurrentAuthUser();
+    if (!user) return result;
 
-  const movieIds = items.filter((i) => i.mediaType === "movie").map((i) => i.id);
-  const seriesIds = items.filter((i) => i.mediaType === "series").map((i) => i.id);
+    const movieIds = items.filter((i) => i.mediaType === "movie").map((i) => i.id);
+    const seriesIds = items.filter((i) => i.mediaType === "series").map((i) => i.id);
 
-  const [movieResult, seriesResult] = await Promise.all([
-    movieIds.length > 0
-      ? supabase.from("movie_status").select("movie_id, status").eq("user_id", user.id).in("movie_id", movieIds)
-      : Promise.resolve({ data: [], error: null }),
-    seriesIds.length > 0
-      ? supabase.from("series_status").select("series_id, status").eq("user_id", user.id).in("series_id", seriesIds)
-      : Promise.resolve({ data: [], error: null }),
-  ]);
+    const [movieResult, seriesResult] = await Promise.all([
+      movieIds.length > 0
+        ? supabase.from("movie_status").select("movie_id, status").eq("user_id", user.id).in("movie_id", movieIds)
+        : Promise.resolve({ data: [], error: null }),
+      seriesIds.length > 0
+        ? supabase.from("series_status").select("series_id, status").eq("user_id", user.id).in("series_id", seriesIds)
+        : Promise.resolve({ data: [], error: null }),
+    ]);
 
-  for (const row of movieResult.data ?? []) result.set(`movie-${row.movie_id}`, row.status);
-  for (const row of seriesResult.data ?? []) result.set(`series-${row.series_id}`, row.status);
-  return result;
+    for (const row of movieResult.data ?? []) result.set(`movie-${row.movie_id}`, row.status);
+    for (const row of seriesResult.data ?? []) result.set(`series-${row.series_id}`, row.status);
+    return result;
+  } finally {
+    console.log(`[perf-test][discover] fetchLibraryStatusesFor levou ${Date.now() - inicioPerfTest}ms (início=${inicioPerfTest})`);
+  }
 }
