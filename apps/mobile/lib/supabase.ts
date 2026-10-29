@@ -44,16 +44,27 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
  * `logPerfTest` manda cada evento pros DOIS lugares: `console.log` (só
  * útil com cabo/depuração sem fio conectada) E um POST solto (fire-and-
  * forget, nunca lança, nunca bloqueia quem chama) pro endpoint HTTP
- * temporário do Beeceptor — permite ver os logs sem precisar de cabo.
+ * temporário do webhook.site — permite ver os logs sem precisar de cabo.
  * Endpoint público, sem login, só pra este teste de alguns dias — ver
  * `claude/SEENLIST-INVESTIGACAO-2026-10-29-latencia-intermitente-deadlock-series-season-counts.md`.
  * Nenhum dado sensível é mandado (nunca token, sessão, e-mail ou id de
  * usuário) — só nome de evento, duração em ms e timestamp.
  *
+ * TROCA (mesmo dia) — endpoint anterior era o Beeceptor
+ * (`slt-perftest-7q3kx9.free.beeceptor.com`), mas ele é um endpoint
+ * PÚBLICO/compartilhado com cota diária gratuita — bateu o limite de
+ * outros usuários do serviço e passou a devolver 429 pra qualquer POST
+ * novo (confirmado abrindo o console dele: "Daily free quota... resets
+ * in 2 hours"). Trocado pro webhook.site, que gera uma URL única por
+ * token (não compartilhada) — mas o plano grátis tem um teto de 50
+ * requisições TOTAIS por URL (não diário, visto no próprio console:
+ * "INBOX (0/50)"), então pode ser necessário gerar uma nova URL de
+ * novo se o teste gerar mais de 50 eventos.
+ *
  * Remover ESTA função e todo chamador dela antes de qualquer
  * merge/publicação fora desta branch de teste.
  */
-const PERF_TEST_ENDPOINT = "https://slt-perftest-7q3kx9.free.beeceptor.com";
+const PERF_TEST_ENDPOINT = "https://webhook.site/25a86dca-501c-4c36-9fd6-0ebd90489128";
 
 export function logPerfTest(evento: string, detalhes?: Record<string, number | string>) {
   const payload = { evento, em: Date.now(), ...detalhes };
