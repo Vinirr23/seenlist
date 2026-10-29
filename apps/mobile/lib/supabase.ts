@@ -39,16 +39,38 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
  * INSTRUMENTAÇÃO TEMPORÁRIA (branch de teste
  * `test/auto-refresh-lock-instrumentation`, NÃO publicar) — investigação
  * da hipótese de lock de autenticação compartilhado travando `getSession()`
- * de Em breve/Explorar/Perfil ao mesmo tempo. Só loga `TOKEN_REFRESHED`
- * (início é implícito — o evento só dispara quando a renovação JÁ terminou;
- * não tem como observar o início de fora do `auth-js` sem monkey-patch, que
- * não fazemos aqui) e `SIGNED_OUT`/`SIGNED_IN`, com timestamp relativo
- * (`Date.now()`), pra cruzar com os logs de duração de `getCurrentAuthUser`/
- * bibliotecas/descoberta abaixo. Remover antes de qualquer merge/publicação.
+ * de Em breve/Explorar/Perfil ao mesmo tempo.
+ *
+ * `logPerfTest` manda cada evento pros DOIS lugares: `console.log` (só
+ * útil com cabo/depuração sem fio conectada) E um POST solto (fire-and-
+ * forget, nunca lança, nunca bloqueia quem chama) pro endpoint HTTP
+ * temporário do Beeceptor — permite ver os logs sem precisar de cabo.
+ * Endpoint público, sem login, só pra este teste de alguns dias — ver
+ * `claude/SEENLIST-INVESTIGACAO-2026-10-29-latencia-intermitente-deadlock-series-season-counts.md`.
+ * Nenhum dado sensível é mandado (nunca token, sessão, e-mail ou id de
+ * usuário) — só nome de evento, duração em ms e timestamp.
+ *
+ * Remover ESTA função e todo chamador dela antes de qualquer
+ * merge/publicação fora desta branch de teste.
  */
+const PERF_TEST_ENDPOINT = "https://slt-perftest-7q3kx9.free.beeceptor.com";
+
+export function logPerfTest(evento: string, detalhes?: Record<string, number | string>) {
+  const payload = { evento, em: Date.now(), ...detalhes };
+  console.log("[perf-test]", payload);
+  fetch(PERF_TEST_ENDPOINT, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  }).catch(() => {
+    // Envio remoto é só conveniência de diagnóstico — uma falha aqui
+    // (sem rede, Beeceptor fora do ar, etc.) nunca pode afetar o app.
+  });
+}
+
 supabase.auth.onAuthStateChange((event) => {
   if (event === "TOKEN_REFRESHED" || event === "SIGNED_OUT" || event === "SIGNED_IN") {
-    console.log(`[perf-test][auth] evento=${event} em=${Date.now()}`);
+    logPerfTest("auth_state_change", { evento_supabase: event });
   }
 });
 
@@ -77,7 +99,7 @@ export async function getCurrentAuthUser() {
    */
   const inicio = Date.now();
   const { data, error } = await supabase.auth.getSession();
-  console.log(`[perf-test][auth] getSession() levou ${Date.now() - inicio}ms (início=${inicio})`);
+  logPerfTest("get_session", { duracao_ms: Date.now() - inicio, inicio });
   return { data: { user: data.session?.user ?? null }, error };
 }
 
@@ -124,7 +146,7 @@ export function useSupabaseAutoRefresh(): void {
        * que cada transição dispara UMA vez só (ponto 4 pedido: "verificar se
        * o hook está registrado apenas uma vez").
        */
-      console.log(`[perf-test][auth] AppState -> ${state} em=${Date.now()}`);
+      logPerfTest("app_state_change", { estado: state });
       if (state === "active") {
         supabase.auth.startAutoRefresh();
       } else {

@@ -1,4 +1,4 @@
-import { supabase, getCurrentAuthUser } from "@/lib/supabase";
+import { supabase, getCurrentAuthUser, logPerfTest } from "@/lib/supabase";
 
 const SITE_URL = "https://seenlist.app";
 
@@ -42,7 +42,7 @@ export async function fetchDiscoverList(list: DiscoverListKey, language?: string
     const data = (await response.json()) as DiscoverListResponse;
     return data.items;
   } finally {
-    console.log(`[perf-test][discover] fetchDiscoverList(${list}) levou ${Date.now() - inicioPerfTest}ms (início=${inicioPerfTest})`);
+    logPerfTest("fetch_discover_list", { lista: list, duracao_ms: Date.now() - inicioPerfTest, inicio: inicioPerfTest });
   }
 }
 
@@ -190,6 +190,6 @@ export async function fetchLibraryStatusesFor(items: { mediaType: "movie" | "ser
     for (const row of seriesResult.data ?? []) result.set(`series-${row.series_id}`, row.status);
     return result;
   } finally {
-    console.log(`[perf-test][discover] fetchLibraryStatusesFor levou ${Date.now() - inicioPerfTest}ms (início=${inicioPerfTest})`);
+    logPerfTest("fetch_library_statuses_for", { duracao_ms: Date.now() - inicioPerfTest, inicio: inicioPerfTest });
   }
 }

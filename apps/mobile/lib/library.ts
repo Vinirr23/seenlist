@@ -1,5 +1,5 @@
 import type { LibraryItem, LibraryStatus } from "@seenlist/types";
-import { supabase, getCurrentAuthUser } from "@/lib/supabase";
+import { supabase, getCurrentAuthUser, logPerfTest } from "@/lib/supabase";
 
 const SITE_URL = "https://seenlist.app";
 
@@ -416,7 +416,7 @@ async function fetchLibraryItemsUncached(userId?: string, language = "pt-BR"): P
   try {
     return await fetchLibraryItemsUncachedReal(userId, language);
   } finally {
-    console.log(`[perf-test][lib] fetchLibraryItemsUncached levou ${Date.now() - inicioPerfTest}ms (início=${inicioPerfTest})`);
+    logPerfTest("fetch_library_items", { duracao_ms: Date.now() - inicioPerfTest, inicio: inicioPerfTest });
   }
 }
 
