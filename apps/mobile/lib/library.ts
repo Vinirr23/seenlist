@@ -1,5 +1,5 @@
 import type { LibraryItem, LibraryStatus } from "@seenlist/types";
-import { supabase, getCurrentAuthUser } from "@/lib/supabase";
+import { supabase, getCurrentAuthUser, logPerfTest } from "@/lib/supabase";
 
 const SITE_URL = "https://seenlist.app";
 
@@ -401,7 +401,24 @@ export function fetchLibraryItems(userId?: string, language = "pt-BR"): Promise<
   return promise;
 }
 
+/**
+ * INSTRUMENTAÇÃO TEMPORÁRIA 2 (branch de teste, NÃO publicar) — volta
+ * a medir, igual antes, mas só loga quando `duracao_ms > 500` — ver
+ * comentário em `getCurrentAuthUser`, `lib/supabase.ts`.
+ */
 async function fetchLibraryItemsUncached(userId?: string, language = "pt-BR"): Promise<LibraryItem[]> {
+  const inicioPerfTest = Date.now();
+  try {
+    return await fetchLibraryItemsUncachedReal(userId, language);
+  } finally {
+    const duracao_ms = Date.now() - inicioPerfTest;
+    if (duracao_ms > 500) {
+      logPerfTest("fetch_library_items", { duracao_ms, inicio: inicioPerfTest });
+    }
+  }
+}
+
+async function fetchLibraryItemsUncachedReal(userId?: string, language = "pt-BR"): Promise<LibraryItem[]> {
   let targetUserId = userId;
   if (!targetUserId) {
     const {

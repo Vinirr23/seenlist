@@ -1,6 +1,6 @@
 import type { SeriesDetails, LibraryStatus, CastMember } from "@seenlist/types";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { supabase, getCurrentAuthUser } from "@/lib/supabase";
+import { supabase, getCurrentAuthUser, logPerfTest } from "@/lib/supabase";
 import { todayLocalKey } from "@/lib/localDate";
 import { notifyWatchedAction } from "@/lib/reviewPrompt";
 
@@ -1238,32 +1238,48 @@ export async function toggleEpisodeWatched(
   currentlyWatched: boolean,
   episodeId?: number
 ): Promise<void> {
-  const {
-    data: { user },
-  } = await getCurrentAuthUser();
-  if (!user) throw new Error("not authenticated");
+  /**
+   * INSTRUMENTAÇÃO TEMPORÁRIA (branch de teste
+   * `test/auto-refresh-lock-instrumentation`, NÃO publicar) — essa é a
+   * função por trás do selo "✓ Assistido" ficar girando (confirmado:
+   * primeira linha chama `getCurrentAuthUser()`, o mesmo ponto de
+   * estrangulamento das 3 telas). Só loga quando `duracao_ms > 500` —
+   * ver filtro igual em `getCurrentAuthUser`, `lib/supabase.ts`.
+   */
+  const inicioPerfTest = Date.now();
+  try {
+    const {
+      data: { user },
+    } = await getCurrentAuthUser();
+    if (!user) throw new Error("not authenticated");
 
-  if (currentlyWatched) {
-    const { error } = await supabase
-      .from("watched_episodes")
-      .delete()
-      .match({ series_id: seriesId, season_number: seasonNumber, episode_number: episodeNumber, user_id: user.id });
-    if (error) throw error;
-  } else {
-    const { error } = await supabase.from("watched_episodes").insert({
-      user_id: user.id,
-      series_id: seriesId,
-      season_number: seasonNumber,
-      episode_number: episodeNumber,
-      tmdb_episode_id: episodeId ?? null,
-    });
-    if (error) throw error;
-    // Gatilho do prompt de avaliação (rodada 2026-09-24) — só na
-    // marcação de verdade (branch do insert), nunca ao desmarcar.
-    void notifyWatchedAction();
+    if (currentlyWatched) {
+      const { error } = await supabase
+        .from("watched_episodes")
+        .delete()
+        .match({ series_id: seriesId, season_number: seasonNumber, episode_number: episodeNumber, user_id: user.id });
+      if (error) throw error;
+    } else {
+      const { error } = await supabase.from("watched_episodes").insert({
+        user_id: user.id,
+        series_id: seriesId,
+        season_number: seasonNumber,
+        episode_number: episodeNumber,
+        tmdb_episode_id: episodeId ?? null,
+      });
+      if (error) throw error;
+      // Gatilho do prompt de avaliação (rodada 2026-09-24) — só na
+      // marcação de verdade (branch do insert), nunca ao desmarcar.
+      void notifyWatchedAction();
+    }
+
+    await recalculateSeriesCategoryAfterEpisodeChange(seriesId);
+  } finally {
+    const duracao_ms = Date.now() - inicioPerfTest;
+    if (duracao_ms > 500) {
+      logPerfTest("toggle_episode_watched", { duracao_ms, inicio: inicioPerfTest, series_id: seriesId });
+    }
   }
-
-  await recalculateSeriesCategoryAfterEpisodeChange(seriesId);
 }
 
 /**
