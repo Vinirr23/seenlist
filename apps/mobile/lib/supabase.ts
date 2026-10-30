@@ -61,15 +61,16 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
  * "INBOX (0/50)"), então pode ser necessário gerar uma nova URL de
  * novo se o teste gerar mais de 50 eventos.
  *
- * TROCA 3 (29/10, mesmo dia) — a URL anterior (`077f1225-...`) bateu o
- * teto de 50 de novo: 44 das 50 já tinham sido gastas num teste ANTES
- * do corte de logs de biblioteca/descoberta (commit `2d2f797`), sobrou
- * pouco pra depois. URL nova, vazia, já com o volume reduzido.
+ * TROCA 4 (30/10) — a URL anterior (`325e0be7-...`) bateu o teto de
+ * 50 de novo, ainda por volume de `get_session` rápido (8-56ms) de
+ * várias telas montando juntas — não por travamento de verdade. Dessa
+ * vez, além da URL nova, `getCurrentAuthUser()` (abaixo) só loga
+ * quando `duracao_ms > 500` — ver comentário lá.
  *
  * Remover ESTA função e todo chamador dela antes de qualquer
  * merge/publicação fora desta branch de teste.
  */
-const PERF_TEST_ENDPOINT = "https://webhook.site/325e0be7-8336-4bc3-b305-45394ecc8dd1";
+const PERF_TEST_ENDPOINT = "https://webhook.site/10b96e3b-0f1d-410e-84ab-3ef4c74c40d7";
 
 export function logPerfTest(evento: string, detalhes?: Record<string, number | string>) {
   const payload = { evento, em: Date.now(), ...detalhes };
@@ -112,10 +113,22 @@ export async function getCurrentAuthUser() {
    * quanto tempo `getSession()` fica pendurado, por chamador. `Date.now()`
    * (não `performance.now()`) pra bater com o timestamp dos eventos de auth
    * acima e dos logs de biblioteca/descoberta.
+   *
+   * FILTRO (29/10, mesmo dia) — só loga quando `duracao_ms > 500`.
+   * `getCurrentAuthUser()` é chamado de forma independente por várias
+   * telas toda vez que elas montam — em uso normal isso gera dezenas de
+   * eventos de poucos ms cada (visto nos logs: 8ms, 47ms, 56ms...), que
+   * sozinhos já esgotavam a cota de 50 requisições antes de qualquer
+   * travamento de verdade acontecer. 500ms é bem acima de qualquer
+   * tempo observado em uso normal até agora — qualquer coisa acima
+   * disso já é suspeita o bastante pra valer a pena registrar.
    */
   const inicio = Date.now();
   const { data, error } = await supabase.auth.getSession();
-  logPerfTest("get_session", { duracao_ms: Date.now() - inicio, inicio });
+  const duracao_ms = Date.now() - inicio;
+  if (duracao_ms > 500) {
+    logPerfTest("get_session", { duracao_ms, inicio });
+  }
   return { data: { user: data.session?.user ?? null }, error };
 }
 
