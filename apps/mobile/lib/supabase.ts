@@ -61,10 +61,15 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
  * "INBOX (0/50)"), então pode ser necessário gerar uma nova URL de
  * novo se o teste gerar mais de 50 eventos.
  *
+ * TROCA 2 (29/10, mesmo dia) — a URL anterior do webhook.site
+ * (`25a86dca-...`) bateu o teto de 50 requisições TOTAIS antes de
+ * capturar uma trava real (a instrumentação loga muito mais eventos
+ * por tela do que o esperado). URL nova, vazia.
+ *
  * Remover ESTA função e todo chamador dela antes de qualquer
  * merge/publicação fora desta branch de teste.
  */
-const PERF_TEST_ENDPOINT = "https://webhook.site/25a86dca-501c-4c36-9fd6-0ebd90489128";
+const PERF_TEST_ENDPOINT = "https://webhook.site/077f1225-32da-45f9-84f6-39dbee1ae644";
 
 export function logPerfTest(evento: string, detalhes?: Record<string, number | string>) {
   const payload = { evento, em: Date.now(), ...detalhes };
