@@ -108,6 +108,39 @@ supabase.auth.onAuthStateChange((event) => {
 });
 
 /**
+ * INSTRUMENTAÇÃO TEMPORÁRIA 3 (30-31/10, branch de teste, NÃO publicar)
+ * — rodada 2 da investigação: o travamento de 50,1s capturado às
+ * 14:47 (31/10) confirmou que `getCurrentAuthUser()` NÃO é o ponto
+ * lento (nenhum `get_session` >3000ms apareceu na janela do
+ * travamento) — a demora está em algum passo DEPOIS da autenticação,
+ * dentro das próprias chamadas de dados (`fetchLibraryItemsUncached`,
+ * `fetchLibraryStatusesFor`). Esse helper genérico mede UM passo
+ * específico (uma consulta Supabase, um `fetch()`, etc.) em vez do
+ * tempo total da função — só assim dá pra saber QUAL passo interno
+ * trava, não só que a função como um todo travou. Mesmo filtro
+ * (`duracao_ms > 3000`) e mesmo destino (`PERF_TEST_ENDPOINT`) de
+ * sempre.
+ *
+ * Ver `claude/SEENLIST-INVESTIGACAO-2026-10-29-latencia-intermitente-deadlock-series-season-counts.md`,
+ * seção 7.
+ */
+export async function logPerfTestTimed<T>(
+  evento: string,
+  fn: () => PromiseLike<T>,
+  detalhesExtras?: Record<string, number | string>
+): Promise<T> {
+  const inicio = Date.now();
+  try {
+    return await fn();
+  } finally {
+    const duracao_ms = Date.now() - inicio;
+    if (duracao_ms > 3000) {
+      logPerfTest(evento, { duracao_ms, inicio, ...(detalhesExtras ?? {}) });
+    }
+  }
+}
+
+/**
  * TASK-135 (correção — "sessão sumindo" ao abrir o app) — substituto
  * de `supabase.auth.getUser()`, com o MESMO formato de retorno
  * (`{ data: { user }, error }`) — troca direta em qualquer lugar que

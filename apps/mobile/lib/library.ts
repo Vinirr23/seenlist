@@ -1,5 +1,5 @@
 import type { LibraryItem, LibraryStatus } from "@seenlist/types";
-import { supabase, getCurrentAuthUser, logPerfTest } from "@/lib/supabase";
+import { supabase, getCurrentAuthUser, logPerfTest, logPerfTestTimed } from "@/lib/supabase";
 
 const SITE_URL = "https://seenlist.app";
 
@@ -141,11 +141,25 @@ async function fetchOneLibrarySummariesPage(
     return { movies: [], series: [] };
   }
   try {
-    const response = await fetch(`${SITE_URL}/api/tmdb/library-summaries`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ movieIds, seriesIds, language }),
-    });
+    /**
+     * INSTRUMENTAÇÃO TEMPORÁRIA 3 (30-31/10, branch de teste, NÃO
+     * publicar) — esta é a MESMA rota (`/api/tmdb/library-summaries`)
+     * já implicada em contenção de pool/deadlock na investigação do
+     * lado web (ver seções 1-4 do doc de investigação). Medir este
+     * `fetch()` especificamente, separado do resto da função, pra
+     * confirmar ou descartar se é AQUI que o travamento mobile
+     * acontece.
+     */
+    const response = await logPerfTestTimed(
+      "step_library_summaries_http_fetch",
+      () =>
+        fetch(`${SITE_URL}/api/tmdb/library-summaries`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ movieIds, seriesIds, language }),
+        }),
+      { qtd_movie_ids: movieIds.length, qtd_series_ids: seriesIds.length }
+    );
     if (!response.ok) {
       console.warn(`[library] /api/tmdb/library-summaries respondeu ${response.status} numa página — itens desta página ficam sem poster/título.`);
       return { movies: [], series: [] };
@@ -436,28 +450,38 @@ async function fetchLibraryItemsUncachedReal(userId?: string, language = "pt-BR"
    * séries acompanhadas, mas o mesmo risco existe — corrigido por
    * precaução, mesmo padrão de paginação.
    */
-  const { count: seriesStatusCount } = await supabase
-    .from("series_status")
-    .select("series_id", { count: "exact", head: true })
-    .eq("user_id", targetUserId);
+  /**
+   * INSTRUMENTAÇÃO TEMPORÁRIA 3 (30-31/10, branch de teste, NÃO
+   * publicar) — cada passo abaixo medido separadamente (ver
+   * `logPerfTestTimed`, `lib/supabase.ts`) pra achar qual consulta
+   * específica trava, não só a função como um todo.
+   */
+  const { count: seriesStatusCount } = await logPerfTestTimed("step_series_status_count", () =>
+    supabase.from("series_status").select("series_id", { count: "exact", head: true }).eq("user_id", targetUserId)
+  );
   const SERIES_STATUS_PAGE_SIZE = 1000;
-  const seriesStatusPages = await Promise.all(
-    Array.from({ length: Math.ceil((seriesStatusCount ?? 0) / SERIES_STATUS_PAGE_SIZE) }, (_, i) =>
-      supabase
-        .from("series_status")
-        .select("series_id, status, created_at, updated_at, total_watch_events, last_new_episode_at")
-        .eq("user_id", targetUserId)
-        // CORREÇÃO (paginação sem .order() — mesma causa raiz já
-        // corrigida em seriesCategoryRecalc.ts/repair-series-categories/
-        // route.ts/library-state.ts/seriesDetails.ts): sem ordem
-        // explícita, o Postgres não garante o mesmo recorte de página
-        // entre chamadas paralelas — risco de linha duplicada ou
-        // faltando pra conta com biblioteca grande. Ordena pela chave
-        // que sobra do PK (user_id, series_id) depois do filtro por
-        // user_id.
-        .order("series_id", { ascending: true })
-        .range(i * SERIES_STATUS_PAGE_SIZE, i * SERIES_STATUS_PAGE_SIZE + SERIES_STATUS_PAGE_SIZE - 1)
-    )
+  const seriesStatusPages = await logPerfTestTimed(
+    "step_series_status_pages",
+    () =>
+      Promise.all(
+        Array.from({ length: Math.ceil((seriesStatusCount ?? 0) / SERIES_STATUS_PAGE_SIZE) }, (_, i) =>
+          supabase
+            .from("series_status")
+            .select("series_id, status, created_at, updated_at, total_watch_events, last_new_episode_at")
+            .eq("user_id", targetUserId)
+            // CORREÇÃO (paginação sem .order() — mesma causa raiz já
+            // corrigida em seriesCategoryRecalc.ts/repair-series-categories/
+            // route.ts/library-state.ts/seriesDetails.ts): sem ordem
+            // explícita, o Postgres não garante o mesmo recorte de página
+            // entre chamadas paralelas — risco de linha duplicada ou
+            // faltando pra conta com biblioteca grande. Ordena pela chave
+            // que sobra do PK (user_id, series_id) depois do filtro por
+            // user_id.
+            .order("series_id", { ascending: true })
+            .range(i * SERIES_STATUS_PAGE_SIZE, i * SERIES_STATUS_PAGE_SIZE + SERIES_STATUS_PAGE_SIZE - 1)
+        )
+      ),
+    { qtd_paginas: Math.ceil((seriesStatusCount ?? 0) / SERIES_STATUS_PAGE_SIZE) }
   );
   const seriesStatusError = seriesStatusPages.find((p) => p.error)?.error;
   const seriesStatusData = seriesStatusPages.flatMap((p) => p.data ?? []);
@@ -475,20 +499,27 @@ async function fetchLibraryItemsUncachedReal(userId?: string, language = "pt-BR"
    * explícita o Postgres não garante o mesmo recorte de página entre
    * chamadas paralelas).
    */
-  const [movieStatusCountResult, episodeStats] = await Promise.all([
-    supabase.from("movie_status").select("movie_id", { count: "exact", head: true }).eq("user_id", targetUserId),
-    fetchWatchedEpisodeStats(targetUserId),
-  ]);
+  const [movieStatusCountResult, episodeStats] = await logPerfTestTimed("step_movie_count_and_episode_stats", () =>
+    Promise.all([
+      supabase.from("movie_status").select("movie_id", { count: "exact", head: true }).eq("user_id", targetUserId),
+      fetchWatchedEpisodeStats(targetUserId),
+    ])
+  );
   const MOVIE_STATUS_PAGE_SIZE = 1000;
-  const movieStatusPages = await Promise.all(
-    Array.from({ length: Math.ceil((movieStatusCountResult.count ?? 0) / MOVIE_STATUS_PAGE_SIZE) }, (_, i) =>
-      supabase
-        .from("movie_status")
-        .select("movie_id, status, created_at, updated_at")
-        .eq("user_id", targetUserId)
-        .order("movie_id", { ascending: true })
-        .range(i * MOVIE_STATUS_PAGE_SIZE, i * MOVIE_STATUS_PAGE_SIZE + MOVIE_STATUS_PAGE_SIZE - 1)
-    )
+  const movieStatusPages = await logPerfTestTimed(
+    "step_movie_status_pages",
+    () =>
+      Promise.all(
+        Array.from({ length: Math.ceil((movieStatusCountResult.count ?? 0) / MOVIE_STATUS_PAGE_SIZE) }, (_, i) =>
+          supabase
+            .from("movie_status")
+            .select("movie_id, status, created_at, updated_at")
+            .eq("user_id", targetUserId)
+            .order("movie_id", { ascending: true })
+            .range(i * MOVIE_STATUS_PAGE_SIZE, i * MOVIE_STATUS_PAGE_SIZE + MOVIE_STATUS_PAGE_SIZE - 1)
+        )
+      ),
+    { qtd_paginas: Math.ceil((movieStatusCountResult.count ?? 0) / MOVIE_STATUS_PAGE_SIZE) }
   );
   const movieStatusError = movieStatusPages.find((p) => p.error)?.error;
   const movieResult = { data: movieStatusPages.flatMap((p) => p.data ?? []), error: movieStatusError };
@@ -537,10 +568,12 @@ async function fetchLibraryItemsUncachedReal(userId?: string, language = "pt-BR"
    * continuam vindo direto do Supabase, sempre frescos — nada disso
    * passa por este cache, que é só do resumo do TMDB.
    */
-  const summaries = await fetchDisplaySummariesCached(
-    movieRows.map((row) => row.movie_id),
-    [...validSeriesIds],
-    language
+  const summaries = await logPerfTestTimed("step_display_summaries_cached", () =>
+    fetchDisplaySummariesCached(
+      movieRows.map((row) => row.movie_id),
+      [...validSeriesIds],
+      language
+    )
   );
 
   return buildLibraryItemsFromRows(movieRows, seriesRows, episodeStats, summaries);
