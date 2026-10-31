@@ -44,7 +44,7 @@ export async function fetchDiscoverList(list: DiscoverListKey, language?: string
     return data.items;
   } finally {
     const duracao_ms = Date.now() - inicioPerfTest;
-    if (duracao_ms > 500) {
+    if (duracao_ms > 3000) {
       logPerfTest("fetch_discover_list", { lista: list, duracao_ms, inicio: inicioPerfTest });
     }
   }
@@ -193,7 +193,7 @@ export async function fetchLibraryStatusesFor(items: { mediaType: "movie" | "ser
     return result;
   } finally {
     const duracao_ms = Date.now() - inicioPerfTest;
-    if (duracao_ms > 500) {
+    if (duracao_ms > 3000) {
       logPerfTest("fetch_library_statuses_for", { duracao_ms, inicio: inicioPerfTest });
     }
   }

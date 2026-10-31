@@ -412,7 +412,7 @@ async function fetchLibraryItemsUncached(userId?: string, language = "pt-BR"): P
     return await fetchLibraryItemsUncachedReal(userId, language);
   } finally {
     const duracao_ms = Date.now() - inicioPerfTest;
-    if (duracao_ms > 500) {
+    if (duracao_ms > 3000) {
       logPerfTest("fetch_library_items", { duracao_ms, inicio: inicioPerfTest });
     }
   }

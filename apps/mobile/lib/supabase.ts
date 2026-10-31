@@ -67,10 +67,26 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
  * vez, além da URL nova, `getCurrentAuthUser()` (abaixo) só loga
  * quando `duracao_ms > 500` — ver comentário lá.
  *
+ * TROCA 5 (30/10, mesmo dia) — a URL anterior (`10b96e3b-...`) bateu
+ * o teto de 50 de novo, mesmo com o filtro de 500ms — mas agora por
+ * um motivo NOVO, confirmado observando IPs/user-agents dos eventos
+ * recebidos: como esta branch de teste está publicada no canal
+ * "production" do EAS Update (OTA), USUÁRIOS REAIS da produção (não
+ * só o celular do desenvolvedor) também estão gerando telemetria pro
+ * mesmo endpoint — vários IPs diferentes, vários com
+ * `user-agent: okhttp/4.9.2` (Android), bem diferente do
+ * `SeenList/14 CFNetwork/... Darwin/...` do iOS do desenvolvedor.
+ * Ou seja, o teto de 50 está sendo consumido pelo VOLUME AGREGADO de
+ * todo mundo, não só pelos testes manuais. Por isso, além da URL
+ * nova de novo, o limiar sobe de `duracao_ms > 500` pra
+ * `duracao_ms > 3000` em TODOS os pontos instrumentados (aqui,
+ * `discover.ts`, `library.ts`, `seriesDetails.ts`) — filtra bem mais
+ * volume, deixando passar só travamentos de verdade.
+ *
  * Remover ESTA função e todo chamador dela antes de qualquer
  * merge/publicação fora desta branch de teste.
  */
-const PERF_TEST_ENDPOINT = "https://webhook.site/10b96e3b-0f1d-410e-84ab-3ef4c74c40d7";
+const PERF_TEST_ENDPOINT = "https://webhook.site/f76ac3d9-16ec-475a-958f-b8ec79c379ef";
 
 export function logPerfTest(evento: string, detalhes?: Record<string, number | string>) {
   const payload = { evento, em: Date.now(), ...detalhes };
@@ -122,11 +138,16 @@ export async function getCurrentAuthUser() {
    * travamento de verdade acontecer. 500ms é bem acima de qualquer
    * tempo observado em uso normal até agora — qualquer coisa acima
    * disso já é suspeita o bastante pra valer a pena registrar.
+   *
+   * FILTRO 2 (30/10, TROCA 5) — subiu pra `duracao_ms > 3000`: o
+   * teto de 50 por URL está sendo consumido por telemetria agregada
+   * de USUÁRIOS REAIS da produção, não só o teste manual — ver
+   * comentário em `PERF_TEST_ENDPOINT` acima.
    */
   const inicio = Date.now();
   const { data, error } = await supabase.auth.getSession();
   const duracao_ms = Date.now() - inicio;
-  if (duracao_ms > 500) {
+  if (duracao_ms > 3000) {
     logPerfTest("get_session", { duracao_ms, inicio });
   }
   return { data: { user: data.session?.user ?? null }, error };

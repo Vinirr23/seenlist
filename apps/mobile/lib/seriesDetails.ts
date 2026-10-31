@@ -1276,7 +1276,7 @@ export async function toggleEpisodeWatched(
     await recalculateSeriesCategoryAfterEpisodeChange(seriesId);
   } finally {
     const duracao_ms = Date.now() - inicioPerfTest;
-    if (duracao_ms > 500) {
+    if (duracao_ms > 3000) {
       logPerfTest("toggle_episode_watched", { duracao_ms, inicio: inicioPerfTest, series_id: seriesId });
     }
   }
