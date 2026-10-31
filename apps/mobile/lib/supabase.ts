@@ -83,10 +83,18 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
  * `discover.ts`, `library.ts`, `seriesDetails.ts`) — filtra bem mais
  * volume, deixando passar só travamentos de verdade.
  *
+ * TROCA 6 (31/10) — a URL anterior (`f76ac3d9-...`) capturou o melhor
+ * travamento desta investigação até agora (50,1s em
+ * `fetch_library_items`, 3x `fetch_library_statuses_for` liberadas
+ * juntas — ver seção 7 do doc de investigação), mas esgotou de novo
+ * (50/50) antes de publicar a rodada 2 de instrumentação (medição por
+ * passo interno, `logPerfTestTimed`, mesmo arquivo). Troca de URL de
+ * novo, sem mudar o limiar (continua `duracao_ms > 3000`).
+ *
  * Remover ESTA função e todo chamador dela antes de qualquer
  * merge/publicação fora desta branch de teste.
  */
-const PERF_TEST_ENDPOINT = "https://webhook.site/f76ac3d9-16ec-475a-958f-b8ec79c379ef";
+const PERF_TEST_ENDPOINT = "https://webhook.site/aa3fa4d2-a162-4107-b94c-abe7cd8d1eb8";
 
 export function logPerfTest(evento: string, detalhes?: Record<string, number | string>) {
   const payload = { evento, em: Date.now(), ...detalhes };
