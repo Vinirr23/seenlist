@@ -1277,7 +1277,16 @@ export async function toggleEpisodeWatched(
   } finally {
     const duracao_ms = Date.now() - inicioPerfTest;
     if (duracao_ms > 3000) {
-      logPerfTest("toggle_episode_watched", { duracao_ms, inicio: inicioPerfTest, series_id: seriesId });
+      /**
+       * REMOÇÃO (01/11, rodada 3) — `series_id` tirado do payload a
+       * pedido do usuário na verificação final antes da publicação
+       * desta rodada: não é token/sessão/e-mail, mas é conteúdo da
+       * biblioteca do usuário (qual série ele está interagindo), o
+       * que não deveria sair mesmo sendo só pra diagnóstico. Mantém
+       * só duração e timestamp, igual aos outros pontos já
+       * instrumentados.
+       */
+      logPerfTest("toggle_episode_watched", { duracao_ms, inicio: inicioPerfTest });
     }
   }
 }
