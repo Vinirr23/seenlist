@@ -91,10 +91,18 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
  * passo interno, `logPerfTestTimed`, mesmo arquivo). Troca de URL de
  * novo, sem mudar o limiar (continua `duracao_ms > 3000`).
  *
+ * TROCA 7 (01/11) — a URL anterior (`aa3fa4d2-...`) esgotou (50/50)
+ * durante a decodificação do travamento das 17:06 (31/10, ver seção 7
+ * do doc de investigação). Capturou o 2º travamento completo desta
+ * investigação (9 operações de fontes diferentes, iniciadas em
+ * momentos bem diferentes, liberadas todas dentro de 83ms — ver seção
+ * 7). Trocada por uma URL nova (`acca265e-...`), gerada agora
+ * (01/11) e confirmada vazia (INBOX 0/50) antes de ser usada aqui.
+ *
  * Remover ESTA função e todo chamador dela antes de qualquer
  * merge/publicação fora desta branch de teste.
  */
-const PERF_TEST_ENDPOINT = "https://webhook.site/aa3fa4d2-a162-4107-b94c-abe7cd8d1eb8";
+const PERF_TEST_ENDPOINT = "https://webhook.site/acca265e-55a3-467f-b72f-5a2e547d7535";
 
 export function logPerfTest(evento: string, detalhes?: Record<string, number | string>) {
   const payload = { evento, em: Date.now(), ...detalhes };
@@ -253,5 +261,120 @@ export function useSupabaseAutoRefresh(): void {
 
     const subscription = AppState.addEventListener("change", handleAppStateChange);
     return () => subscription.remove();
+  }, []);
+}
+
+/**
+ * INSTRUMENTAÇÃO TEMPORÁRIA 4 (01/11, branch de teste
+ * `test/auto-refresh-lock-instrumentation`, NÃO publicar) — rodada 3
+ * da investigação, a pedido do usuário ("investigar diretamente se a
+ * thread JavaScript do SeenList está ficando bloqueada").
+ *
+ * CONTEXTO (ver seção 7 do doc de investigação, captura das 17:06 de
+ * 31/10): 8 chamadas a `step_library_summaries_http_fetch` começaram
+ * dentro de 3ms uma da outra; uma chamada totalmente diferente
+ * (`fetch_library_statuses_for`, Supabase direto, sem passar pela
+ * rota Vercel) começou 12,2 SEGUNDOS depois. Mesmo assim, as 9
+ * terminaram todas dentro de uma janela de 83ms — e SEM nenhuma
+ * transição de `app_state_change` antes/durante o travamento (só
+ * depois, já resolvido). Isso não bate com "o SO suspende toda rede
+ * pendente em segundo plano, libera tudo ao voltar pro primeiro
+ * plano" (não houve idas/voltas de segundo plano nesta janela) — e
+ * sugere, em vez disso, que a própria thread JS pode estar travando
+ * por um tempo (trabalho síncrono pesado, GC, etc.), represando os
+ * callbacks de `then`/`finally` de operações que já tinham terminado
+ * de verdade na rede, e todos disparando juntos só quando a thread
+ * volta a processar.
+ *
+ * O QUE ESTE HEARTBEAT TESTA: agenda um `setInterval` de
+ * `HEARTBEAT_INTERVAL_MS` (500ms) e, a cada disparo, mede o tempo
+ * REAL transcorrido desde o disparo anterior (`Date.now()`, não
+ * `performance.now()` — precisa bater com o relógio de parede dos
+ * outros eventos já instrumentados). Com a thread JS livre, esse
+ * intervalo real fica perto de 500ms; se a thread ficou bloqueada por
+ * qualquer motivo, o callback do timer só roda quando ela volta a
+ * processar, e o atraso medido aqui reflete isso diretamente.
+ *
+ * IMPORTANTE, A PEDIDO DO USUÁRIO — NÃO CONCLUIR SOZINHO: um
+ * heartbeat atrasado PROVA que o callback deste timer rodou atrasado
+ * (ou seja, que a fila de tarefas da thread JS estava ocupada ou
+ * suspensa naquele intervalo) — isso NÃO prova por si só QUAL é a
+ * causa desse atraso (pode ser trabalho síncrono pesado no próprio
+ * JS, mas também pode ser o timer sendo pausado/atrasado pelo sistema
+ * operacional por outro motivo, ex. app em segundo plano há muito
+ * tempo). Serve pra CORRELACIONAR no tempo com os eventos já
+ * existentes (`get_session`, `fetch_library_items`,
+ * `fetch_library_statuses_for`, `step_library_summaries_http_fetch`,
+ * `step_fetch_library_statuses_queries`, `app_state_change`) — a
+ * causa raiz só fica clara olhando o conjunto, não este evento
+ * isolado.
+ *
+ * SÓ LOGA O ATRASO, NUNCA O HEARTBEAT EM SI — disparar
+ * `logPerfTest` a cada 500ms inundaria a cota de 50 requisições do
+ * webhook.site em segundos (seria pior que o problema de volume já
+ * documentado acima, TROCA 5). Só quando o atraso real passa de
+ * `HEARTBEAT_DELAY_THRESHOLD_MS` (2000ms) é que um evento é mandado.
+ *
+ * DADOS ENVIADOS (nenhum dado sensível — nunca token, sessão, e-mail,
+ * id de usuário ou conteúdo de biblioteca): nome do evento, o atraso
+ * medido em ms, o timestamp (`Date.now()`) de quando o heartbeat
+ * finalmente rodou, e o `AppState.currentState` NAQUELE INSTANTE —
+ * pedido explícito do usuário (ponto 4: "Registre AppState para
+ * distinguir atrasos em primeiro plano de períodos em segundo
+ * plano"). Isso permite filtrar, na análise, atrasos que aconteceram
+ * com o app em "active" (mais interessantes, pois o SO tende a não
+ * suspender o JS de um app em primeiro plano) dos que aconteceram em
+ * "background"/"inactive" (menos surpreendentes, o próprio SO já
+ * reduz prioridade de apps em segundo plano por padrão).
+ *
+ * CUSTO/PERFORMANCE (ponto 7 pedido: não introduzir trabalho
+ * significativo) — o `setInterval` em si não faz nada além de 1
+ * subtração de números e 1 comparação a cada 500ms; só no caso raro
+ * de atraso > 2s é que roda `logPerfTest` (que já existe e já é usado
+ * em todos os outros pontos desta instrumentação). Mesma categoria de
+ * custo do timer de auto-refresh do Supabase (`useSupabaseAutoRefresh`
+ * acima, já ligado em produção nesta branch) — nenhuma alocação nem
+ * trabalho síncrono pesado por disparo.
+ *
+ * COMPATIBILIDADE COM A OTA PUBLICADA (ponto 8 pedido) — mesmo padrão
+ * de hook já usado por `useSupabaseAutoRefresh`/`useInAppUpdateCheck`/
+ * `useOtaUpdateCheck` (registrado uma vez no layout raiz, cleanup via
+ * `clearInterval` no retorno do `useEffect`); não usa nenhuma API
+ * nova além de `setInterval`/`clearInterval`/`AppState`, já presentes
+ * em qualquer build desta branch — é um JS puro, totalmente compatível
+ * com o mecanismo de OTA do EAS Update (não precisa de rebuild nativo).
+ *
+ * REMOÇÃO FÁCIL (ponto 8 pedido) — esta função é autocontida: remover
+ * ESTA função, a constante `HEARTBEAT_INTERVAL_MS`/
+ * `HEARTBEAT_DELAY_THRESHOLD_MS` e a chamada a `useJsThreadHeartbeat()`
+ * em `app/_layout.tsx` é suficiente pra tirar 100% desta
+ * instrumentação, sem deixar nenhum resíduo — não toca em nenhum outro
+ * código do app (não é um wrapper em volta de nada existente, só um
+ * timer próprio observando a si mesmo).
+ *
+ * Remover ESTA função e todo chamador dela antes de qualquer
+ * merge/publicação fora desta branch de teste.
+ */
+const HEARTBEAT_INTERVAL_MS = 500;
+const HEARTBEAT_DELAY_THRESHOLD_MS = 2000;
+
+export function useJsThreadHeartbeat(): void {
+  useEffect(() => {
+    let ultimoTickEm = Date.now();
+
+    const intervalId = setInterval(() => {
+      const agora = Date.now();
+      const atraso_ms = agora - ultimoTickEm - HEARTBEAT_INTERVAL_MS;
+      if (atraso_ms > HEARTBEAT_DELAY_THRESHOLD_MS) {
+        logPerfTest("js_thread_heartbeat_delay", {
+          atraso_ms,
+          em: agora,
+          app_state: AppState.currentState,
+        });
+      }
+      ultimoTickEm = agora;
+    }, HEARTBEAT_INTERVAL_MS);
+
+    return () => clearInterval(intervalId);
   }, []);
 }
