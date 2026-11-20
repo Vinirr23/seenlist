@@ -8,7 +8,10 @@ import { useUpcomingEpisodes } from "@/lib/useUpcomingEpisodes";
 import { useViewModePreference } from "@/lib/useViewModePreference";
 import { useDiscoverList } from "@/lib/useDiscoverList";
 import { recalculateUpToDateSeriesCategoriesThrottled, prefetchSeriesDetails } from "@/lib/seriesDetails";
-import { fetchNextEpisodesToWatch, type NextEpisodeToWatch } from "@/lib/nextEpisodeToWatch";
+import { fetchNextEpisodesToWatchDetailed, type NextEpisodeToWatch } from "@/lib/nextEpisodeToWatch";
+import { readNextEpisodesCache, saveNextEpisodesResult } from "@/lib/nextEpisodesCache";
+import { coversAllIds, pendingMapFromCache } from "@/lib/nextEpisodesCacheCore";
+import { useAuth } from "@/lib/auth/AuthProvider";
 import { useTabBarClearance } from "@/lib/useTabBarClearance";
 import { useDockVisibility } from "@/lib/useDockVisibility";
 import { Screen, Text, GlassTargetProvider, AmbientGlow } from "@/components/ui";
@@ -130,6 +133,8 @@ export default function SeriesHomeScreen() {
   const upcoming = useUpcomingEpisodes();
   const { viewMode, setViewMode, isReady: viewModeReady } = useViewModePreference("series-library");
   const { t, locale } = useTranslation();
+  const { session } = useAuth();
+  const userId = session?.user?.id;
   /**
    * PORTE DO WEB (2026-09-03, auditoria "implementar tudo que não
    * envolve redesign" — item "empty state") — `MinhaListaSection.tsx`
@@ -546,8 +551,32 @@ export default function SeriesHomeScreen() {
     (isRetryAttempt = false): Promise<void> => {
       if (listNeedingEpisodes.length === 0) return Promise.resolve();
       if (!jaCarregouEpisodiosRef.current) setNextEpisodesLoaded(false);
-      return fetchNextEpisodesToWatch(listNeedingEpisodes.map((item) => item.id), locale)
-        .then((map) => {
+      const requestedIds = listNeedingEpisodes.map((item) => item.id);
+      /*
+       * CACHE LOCAL (2026-11-20, a pedido — "informações quase instantâneas") —
+       * só na PRIMEIRA carga: se o cache local já cobre TODAS as séries desta lista
+       * (inclusive as que não têm pendência), desenha na hora com ele. A busca real
+       * abaixo roda sempre e substitui tudo; o cache nunca decide nada sozinho.
+       */
+      // Fallback de série que FALHOU só na primeira carga da tela: depois de uma marcação do usuário o registro antigo pode estar desatualizado (mostraria de volta um episódio recém-assistido).
+      const isFirstLoad = !jaCarregouEpisodiosRef.current;
+      let fetchDone = false;
+      if (!isRetryAttempt && !jaCarregouEpisodiosRef.current) {
+        readNextEpisodesCache(userId, locale).then((cache) => {
+          if (fetchDone || unmountedRef.current || jaCarregouEpisodiosRef.current) return;
+          if (!coversAllIds(cache, requestedIds)) return;
+          setNextEpisodes(pendingMapFromCache(cache, requestedIds));
+          jaCarregouEpisodiosRef.current = true;
+          setNextEpisodesLoaded(true);
+        });
+      }
+      return fetchNextEpisodesToWatchDetailed(requestedIds, locale)
+        .then(async ({ result, failedIds, ok }) => {
+          fetchDone = true;
+          // Grava o resultado real no cache. Série que FALHOU mantém o último registro conhecido (não some da tela por falha de rede).
+          const merged = ok ? await saveNextEpisodesResult(userId, locale, requestedIds, result, failedIds) : null;
+          const map = merged && isFirstLoad ? pendingMapFromCache(merged, requestedIds) : result;
+          if (unmountedRef.current) return;
           setNextEpisodes(map);
           jaCarregouEpisodiosRef.current = true;
           setNextEpisodesLoaded(true);
@@ -567,7 +596,7 @@ export default function SeriesHomeScreen() {
         });
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [listNeedingEpisodes.map((i) => i.id).join(","), locale]
+    [listNeedingEpisodes.map((i) => i.id).join(","), locale, userId]
   );
 
   useEffect(() => {

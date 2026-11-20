@@ -234,19 +234,31 @@ async function fetchWatchedEpisodeKeysBySeriesId(userId: string, seriesIds: numb
  * episódio (mesmo dado, mesma resposta) — sem motivo pra buscar de
  * novo, um por um. Eliminado.
  */
-export async function fetchNextEpisodesToWatch(seriesIds: number[], language = "pt-BR"): Promise<Map<number, NextEpisodeToWatch>> {
+/**
+ * 2026-11-20 (cache local) — mesma busca, mas também devolve QUAIS séries
+ * falharam (`failedIds` = pedidas e ausentes do catálogo; série que
+ * "genuinamente não tem episódio" vem com lista vazia, não ausente).
+ * O cache local usa isso pra NÃO sobrescrever o último resultado
+ * conhecido de uma série cuja busca falhou. `fetchNextEpisodesToWatch`
+ * abaixo continua com o contrato de sempre.
+ */
+export async function fetchNextEpisodesToWatchDetailed(
+  seriesIds: number[],
+  language = "pt-BR"
+): Promise<{ result: Map<number, NextEpisodeToWatch>; failedIds: number[]; ok: boolean }> {
   const result = new Map<number, NextEpisodeToWatch>();
-  if (seriesIds.length === 0) return result;
+  if (seriesIds.length === 0) return { result, failedIds: [], ok: true };
 
   const {
     data: { user },
   } = await getCurrentAuthUser();
-  if (!user) return result;
+  if (!user) return { result, failedIds: [], ok: false };
 
   const [liveEpisodesBySeriesId, watchedLookup] = await Promise.all([
     fetchLiveEpisodesBySeriesId(seriesIds, language),
     fetchWatchedEpisodeKeysBySeriesId(user.id, seriesIds),
   ]);
+  const failedIds = seriesIds.filter((id) => !liveEpisodesBySeriesId.has(id));
   const watchedKeysBySeriesId = watchedLookup.keysBySeriesId;
   const watchedIdsBySeriesId = watchedLookup.idsBySeriesId;
 
@@ -292,5 +304,9 @@ export async function fetchNextEpisodesToWatch(seriesIds: number[], language = "
     });
   }
 
-  return result;
+  return { result, failedIds, ok: true };
+}
+
+export async function fetchNextEpisodesToWatch(seriesIds: number[], language = "pt-BR"): Promise<Map<number, NextEpisodeToWatch>> {
+  return (await fetchNextEpisodesToWatchDetailed(seriesIds, language)).result;
 }

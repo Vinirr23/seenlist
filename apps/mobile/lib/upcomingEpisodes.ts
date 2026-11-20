@@ -124,12 +124,23 @@ function formatDayLabel(daysUntil: number, dateKey: string): string {
  * quanto pela futura aba "Em breve" de Séries — mesma função, sem
  * duplicar a regra em dois lugares (mesmo espírito do web).
  */
-export async function fetchUpcomingGroups(language = "pt-BR"): Promise<UpcomingGroup[]> {
+export async function fetchUpcomingRaw(language = "pt-BR"): Promise<{ episodes: NextEpisodeToAir[]; watchedKeys: string[] }> {
   const items = await fetchLibraryItems(undefined, language);
   const seriesIds = items.filter((item) => item.mediaType === "series" && (item.status === "watching" || item.status === "up_to_date")).map((item) => item.id);
 
   const episodes = await fetchUpcoming(seriesIds, language);
   const watchedKeys = await fetchWatchedStatus(episodes);
+  return { episodes, watchedKeys: [...watchedKeys] };
+}
+
+/**
+ * 2026-11-20 (cache local) — monta os grupos a partir dos dados brutos.
+ * Separado de `fetchUpcomingRaw` pra que o cache guarde os DADOS (não
+ * os grupos prontos): "HOJE"/"AMANHÃ"/dia da semana dependem do dia em
+ * que a tela é desenhada, então os grupos são sempre remontados aqui.
+ */
+export function buildUpcomingGroups(episodes: NextEpisodeToAir[], watchedKeysList: string[]): UpcomingGroup[] {
+  const watchedKeys = new Set(watchedKeysList);
   const today = startOfDay(new Date());
 
   const byGroupKey = new Map<string, { label: string; episodes: UpcomingEpisodeWithBadge[] }>();
@@ -152,4 +163,9 @@ export async function fetchUpcomingGroups(language = "pt-BR"): Promise<UpcomingG
       return a.localeCompare(b);
     })
     .map(([dateKey, group]) => ({ dateKey, label: group.label, episodes: group.episodes.sort((a, b) => a.daysUntil - b.daysUntil) }));
+}
+
+export async function fetchUpcomingGroups(language = "pt-BR"): Promise<UpcomingGroup[]> {
+  const { episodes, watchedKeys } = await fetchUpcomingRaw(language);
+  return buildUpcomingGroups(episodes, watchedKeys);
 }
