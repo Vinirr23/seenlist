@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLibraryItems } from "./useLibraryItems";
 import { useTranslation } from "./i18n/LocaleProvider";
+import { invokeEdge } from "@/lib/edgeFunctions";
 
-const SITE_URL = "https://seenlist.app";
 const TOP_GENRES_COUNT = 5;
+/** Mesmo tamanho de página de `library.ts` — evita UMA chamada gigante (milhares de ids) à Edge Function. */
+const GENRES_PAGE_SIZE = 100;
 
 interface SummaryGenres {
   id: number;
@@ -26,20 +28,35 @@ export interface FavoriteGenre {
   count: number;
 }
 
+/**
+ * MIGRAÇÃO SEM VERCEL (2026-11-19) — Edge Function `library-summaries`
+ * (antes: `/api/tmdb/library-summaries`). Antes mandava TODOS os ids numa
+ * chamada só; agora pagina em lotes de 100 pela faixa "bulk" (no máximo 3
+ * simultâneas — ver `edgeFunctions.ts`). MESMO contrato de saída.
+ */
 async function fetchGenresByIds(movieIds: number[], seriesIds: number[], language: string): Promise<LibrarySummariesGenresResponse> {
-  const response = await fetch(`${SITE_URL}/api/tmdb/library-summaries`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ movieIds, seriesIds, language }),
-  });
-  if (!response.ok) throw new Error("library-summaries fetch failed");
-  return response.json();
+  const pageCount = Math.max(Math.ceil(movieIds.length / GENRES_PAGE_SIZE), Math.ceil(seriesIds.length / GENRES_PAGE_SIZE), 1);
+  const pages = await Promise.all(
+    Array.from({ length: pageCount }, async (_, index) => {
+      const slice = { start: index * GENRES_PAGE_SIZE, end: (index + 1) * GENRES_PAGE_SIZE };
+      const { data, error } = await invokeEdge<LibrarySummariesGenresResponse>("library-summaries", {
+        body: { movieIds: movieIds.slice(slice.start, slice.end), seriesIds: seriesIds.slice(slice.start, slice.end), language },
+        lane: "bulk",
+        retries: 1,
+      });
+      if (error || !data) throw new Error("library-summaries fetch failed");
+      return data;
+    })
+  );
+  return { movies: pages.flatMap((page) => page.movies), series: pages.flatMap((page) => page.series) };
 }
 
 async function fetchGenreMaps(language: string): Promise<GenreMaps> {
-  const response = await fetch(`${SITE_URL}/api/tmdb/genres?language=${language}`);
-  if (!response.ok) throw new Error("genre map fetch failed");
-  const data = (await response.json()) as { movieGenreMap: Record<number, string>; tvGenreMap: Record<number, string> };
+  // MIGRAÇÃO SEM VERCEL (2026-11-19) — operação "genres" da Edge Function `tmdb-catalog` (antes: `/api/tmdb/genres`).
+  const { data, error } = await invokeEdge<{ movieGenreMap: Record<number, string>; tvGenreMap: Record<number, string> }>("tmdb-catalog", {
+    body: { operation: "genres", language },
+  });
+  if (error || !data) throw new Error("genre map fetch failed");
   return { movie: data.movieGenreMap, tv: data.tvGenreMap };
 }
 

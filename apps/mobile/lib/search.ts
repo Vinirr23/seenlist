@@ -1,15 +1,20 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { MediaSearchResult } from "@seenlist/types";
+import { invokeEdge } from "@/lib/edgeFunctions";
 
-const SITE_URL = "https://seenlist.app";
 const HISTORY_KEY = "seenlist:search-history";
 const HISTORY_LIMIT = 8;
 
-/** Idêntico ao lib/queries/search.ts do web — mesma rota, mesmo formato de resposta. */
+/**
+ * MIGRAÇÃO SEM VERCEL (2026-11-19) — operação "search" da Edge Function
+ * `tmdb-catalog` (antes: rota Vercel `/api/search`). MESMO contrato de
+ * saída (`{ results }`).
+ */
 export async function fetchSearchResults(query: string, language = "pt-BR"): Promise<MediaSearchResult[]> {
-  const response = await fetch(`${SITE_URL}/api/search?q=${encodeURIComponent(query)}&language=${language}`);
-  if (!response.ok) throw new Error("search failed");
-  const data = (await response.json()) as { results: MediaSearchResult[] };
+  const { data, error } = await invokeEdge<{ results: MediaSearchResult[] }>("tmdb-catalog", {
+    body: { operation: "search", query, language },
+  });
+  if (error || !data) throw new Error("search failed");
   return data.results;
 }
 

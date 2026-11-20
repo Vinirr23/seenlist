@@ -1,8 +1,8 @@
 import { supabase, getCurrentAuthUser } from "@/lib/supabase";
 import { fetchLibraryItems } from "@/lib/library";
 import { todayLocalKey } from "@/lib/localDate";
+import { invokeEdge } from "@/lib/edgeFunctions";
 
-const SITE_URL = "https://seenlist.app";
 const RECENTLY_AIRED_DAYS = 7;
 
 export interface NextEpisodeToAir {
@@ -32,13 +32,11 @@ export interface UpcomingGroup {
 
 async function fetchUpcoming(seriesIds: number[], language = "pt-BR"): Promise<NextEpisodeToAir[]> {
   if (seriesIds.length === 0) return [];
-  const response = await fetch(`${SITE_URL}/api/tmdb/upcoming`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ seriesIds, language }),
+  // MIGRAÇÃO SEM VERCEL (2026-11-19) — operação "upcoming" da Edge Function `tmdb-catalog`. MESMO contrato (`{ episodes }`).
+  const { data, error } = await invokeEdge<{ episodes: NextEpisodeToAir[] }>("tmdb-catalog", {
+    body: { operation: "upcoming", seriesIds, language },
   });
-  if (!response.ok) throw new Error("upcoming fetch failed");
-  const data = (await response.json()) as { episodes: NextEpisodeToAir[] };
+  if (error || !data) throw new Error("upcoming fetch failed");
   return data.episodes;
 }
 

@@ -3,8 +3,15 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase, getCurrentAuthUser, logPerfTest } from "@/lib/supabase";
 import { todayLocalKey } from "@/lib/localDate";
 import { notifyWatchedAction } from "@/lib/reviewPrompt";
+import { invokeEdge } from "@/lib/edgeFunctions";
 
-const SITE_URL = "https://seenlist.app";
+/**
+ * MIGRAÇÃO SEM VERCEL (2026-11-19) — todas as chamadas deste arquivo ao
+ * TMDB/cache agora vão pras Supabase Edge Functions (`series-data`,
+ * `library-summaries`, `tmdb-catalog`) via `invokeEdge` (timeout real,
+ * retry limitado, teto de concorrência — ver `edgeFunctions.ts`). MESMOS
+ * contratos de entrada/saída das rotas Vercel antigas.
+ */
 
 /** Idêntico a lib/queries/series.ts do web. */
 /**
@@ -43,9 +50,10 @@ export async function fetchSeriesDetails(seriesId: string, language = "pt-BR"): 
   const cached = seriesDetailsCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) return cached.data;
 
-  const response = await fetch(`${SITE_URL}/api/tmdb/series/${seriesId}?language=${language}`);
-  if (!response.ok) throw new Error("series details fetch failed");
-  const data = (await response.json()) as SeriesDetails;
+  const { data, error } = await invokeEdge<SeriesDetails>("series-data", {
+    body: { operation: "details", seriesId, language },
+  });
+  if (error || !data) throw new Error("series details fetch failed");
   seriesDetailsCache.set(cacheKey, { data, expiresAt: Date.now() + SERIES_DETAILS_TTL_MS });
   return data;
 }
@@ -101,9 +109,10 @@ export async function fetchEpisodeSeriesContext(seriesId: string, season: number
   const cached = episodeContextCache.get(key);
   if (cached && cached.expiresAt > Date.now()) return cached.data;
 
-  const response = await fetch(`${SITE_URL}/api/tmdb/series/${seriesId}/season/${season}/episode-context?language=${language}`);
-  if (!response.ok) throw new Error("episode series context fetch failed");
-  const data = (await response.json()) as EpisodeSeriesContext;
+  const { data, error } = await invokeEdge<EpisodeSeriesContext>("series-data", {
+    body: { operation: "episode-context", seriesId, season, language },
+  });
+  if (error || !data) throw new Error("episode series context fetch failed");
   episodeContextCache.set(key, { data, expiresAt: Date.now() + EPISODE_CONTEXT_TTL_MS });
   return data;
 }
@@ -493,7 +502,19 @@ function shouldWriteSeriesCategory(
  * desmarcar algum episódio manualmente — exatamente o mesmo bug já
  * corrigido no site.
  */
-const TMDB_EPISODES_CHUNK_SIZE = 20; // a rota /api/tmdb/series-episodes-at-export trunca silenciosamente acima de 20 ids por chamada — precisa dividir.
+/**
+ * MIGRAÇÃO SEM VERCEL (2026-11-19) — era 20. Cada série num lote de
+ * `episodes-at-export` busca TODAS as temporadas no TMDB (até 5 por vez,
+ * por série): um lote de 20 séries gerava até ~100 chamadas simultâneas
+ * ao TMDB e ~100 gravações simultâneas em `series_season_episode_counts`
+ * (achado da investigação de latência). Com 5 por lote são ≤25
+ * simultâneas por chamada, e o semáforo "bulk" de `edgeFunctions.ts` já
+ * limita a 3 chamadas ao mesmo tempo. O teto da função (20 ids) continua
+ * valendo no servidor.
+ */
+const TMDB_EPISODES_CHUNK_SIZE = 5;
+/** Lote do mapa "ended" (só lê `media_summaries_cache` — barato, aceita lotes maiores). */
+const ENDED_CHUNK_SIZE = 100;
 const WATCHED_EPISODES_PAGE_SIZE = 1000; // limite padrão de linhas por consulta do Supabase/PostgREST — sem paginação, contagens em lote de usuários com muito histórico vinham incompletas.
 
 function chunkArray<T>(items: T[], size: number): T[][] {
@@ -600,7 +621,7 @@ async function fetchWatchedEpisodeKeysBySeriesId(userId: string, seriesIds: numb
   return result;
 }
 
-const EPISODES_EXPORT_RETRY_DELAYS_MS = [800, 2000]; // até 2 tentativas extras, com pausa curta entre elas.
+const EPISODES_EXPORT_RETRY_DELAYS_MS = [1500]; // MIGRAÇÃO SEM VERCEL: era [800, 2000] (até 2 extras, sem jitter) — agora 1 tentativa extra, só pro que falhou, com jitter.
 
 /**
  * CORREÇÃO DE CAUSA RAIZ (2026-09-03, bug real reportado no web —
@@ -642,28 +663,29 @@ async function fetchSeriesEpisodesAtExportWithRetry(
 
   for (let attempt = 0; attempt <= EPISODES_EXPORT_RETRY_DELAYS_MS.length && pending.length > 0; attempt++) {
     if (attempt > 0) {
-      await new Promise((resolve) => setTimeout(resolve, EPISODES_EXPORT_RETRY_DELAYS_MS[attempt - 1]));
+      const base = EPISODES_EXPORT_RETRY_DELAYS_MS[attempt - 1]!;
+      await new Promise((resolve) => setTimeout(resolve, base * (1 + Math.random() * 0.5)));
     }
-    let response: Response;
-    try {
-      response = await fetch(`${SITE_URL}/api/tmdb/series-episodes-at-export`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ seriesIds: pending, language }),
-      });
-    } catch (error) {
-      console.error(`[fetchSeriesEpisodesAtExportWithRetry] Falha de rede na tentativa ${attempt + 1}.`, error);
-      continue;
-    }
-    if (!response.ok) continue;
-    // `episodeId` (2026-08-26, "motor resistente") — a rota já devolve, ver route.ts.
-    const data = (await response.json()) as {
+    // MIGRAÇÃO SEM VERCEL (2026-11-19) — operação "episodes-at-export" da
+    // Edge Function `series-data` (antes: `/api/tmdb/series-episodes-at-export`).
+    // MESMO contrato (`{ series, failedIds }`, com `episodeId`). `retries: 0`
+    // de propósito: o laço desta função JÁ é o retry (só pro que falhou) —
+    // somar o retry do helper dobraria a carga. Faixa "bulk" + timeout 30s.
+    const { data, error } = await invokeEdge<{
       series: {
         id: number;
         episodes: { seasonNumber: number; episodeNumber: number; name: string; airDate: string | null; episodeId: number }[];
       }[];
       failedIds?: number[];
-    };
+    }>("series-data", {
+      body: { operation: "episodes-at-export", seriesIds: pending, language },
+      lane: "bulk",
+      timeoutMs: 30_000,
+    });
+    if (error || !data) {
+      console.error(`[fetchSeriesEpisodesAtExportWithRetry] Falha na tentativa ${attempt + 1} (${error?.kind ?? "sem dados"}).`, error);
+      continue;
+    }
     for (const s of data.series) result.set(s.id, s.episodes);
     pending = data.failedIds ?? [];
   }
@@ -764,21 +786,21 @@ async function fetchSpecialEpisodeKeysBySeriesId(userId: string, seriesIds: numb
 
 async function fetchEndedBySeriesId(seriesIds: number[]): Promise<Map<number, boolean>> {
   const result = new Map<number, boolean>();
-  const chunks = chunkArray(seriesIds, TMDB_EPISODES_CHUNK_SIZE);
+  const chunks = chunkArray(seriesIds, ENDED_CHUNK_SIZE);
 
+  // Edge Function `library-summaries` (antes: rota Vercel). Faixa "bulk": no máximo 3 simultâneas.
   const responses = await Promise.all(
     chunks.map((idsChunk) =>
-      fetch(`${SITE_URL}/api/tmdb/library-summaries`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ movieIds: [], seriesIds: idsChunk }),
+      invokeEdge<{ series: { id: number; ended: boolean }[] }>("library-summaries", {
+        body: { movieIds: [], seriesIds: idsChunk },
+        lane: "bulk",
+        retries: 1,
       })
     )
   );
 
-  for (const response of responses) {
-    if (!response.ok) continue;
-    const data = (await response.json()) as { series: { id: number; ended: boolean }[] };
+  for (const { data, error } of responses) {
+    if (error || !data) continue;
     for (const s of data.series) result.set(s.id, s.ended);
   }
   return result;
@@ -1009,16 +1031,17 @@ export async function recalculateUpToDateSeriesCategories(): Promise<void> {
   const forcedNewEpisodeSeriesIds = new Set<number>();
   if (upToDateSeriesIds.length > 0) {
     try {
-      const response = await fetch(`${SITE_URL}/api/tmdb/upcoming`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ seriesIds: upToDateSeriesIds }),
+      // MIGRAÇÃO SEM VERCEL (2026-11-19) — operação "upcoming" da Edge Function `tmdb-catalog` (antes: `/api/tmdb/upcoming`).
+      const { data: invokeData, error: invokeError } = await invokeEdge<{
+        episodes: { seriesId: number; seasonNumber: number; episodeNumber: number; airDate: string | null }[];
+      }>("tmdb-catalog", {
+        body: { operation: "upcoming", seriesIds: upToDateSeriesIds },
+        lane: "bulk",
+        timeoutMs: 30_000,
       });
-      if (response.ok) {
+      if (!invokeError && invokeData) {
         const today = todayLocalKey();
-        const data = (await response.json()) as {
-          episodes: { seriesId: number; seasonNumber: number; episodeNumber: number; airDate: string | null }[];
-        };
+        const data = invokeData;
         for (const ep of data.episodes) {
           if (!ep.airDate || ep.airDate > today) continue;
           const watchedKeys = watchedEpisodeKeysBySeriesId.get(ep.seriesId) ?? new Set<string>();
@@ -1156,19 +1179,17 @@ export async function recalculateSeriesCategoryAfterEpisodeChange(seriesId: numb
       // nenhum" como a MESMA coisa. Agora tenta de novo sozinho quando
       // a rota sinaliza falha de verdade (`failedIds`).
       fetchSeriesEpisodesAtExportWithRetry([seriesId], "pt-BR"),
-      fetch(`${SITE_URL}/api/tmdb/library-summaries`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ movieIds: [], seriesIds: [seriesId] }),
+      // MIGRAÇÃO SEM VERCEL (2026-11-19) — Edge Function `library-summaries`, mesmo contrato de saída.
+      invokeEdge<{ series: { id: number; ended: boolean }[] }>("library-summaries", {
+        body: { movieIds: [], seriesIds: [seriesId] },
       }),
     ]);
     watchedEpisodeKeys = watchedLookup.keysBySeriesId.get(seriesId) ?? new Set<string>();
     watchedEpisodeIds = watchedLookup.idsBySeriesId.get(seriesId) ?? new Set<number>();
     specialKeys = specialKeysBySeriesId.get(seriesId) ?? new Set<string>();
     liveEpisodes = episodesBySeriesId.get(seriesId) ?? [];
-    if (summaryResponse.ok) {
-      const data = (await summaryResponse.json()) as { series: { id: number; ended: boolean }[] };
-      ended = data.series.find((s) => s.id === seriesId)?.ended ?? false;
+    if (!summaryResponse.error && summaryResponse.data) {
+      ended = summaryResponse.data.series.find((s) => s.id === seriesId)?.ended ?? false;
     }
   } catch (error) {
     console.error("[series-category-recalc] Falha ao buscar dados — categoria não recalculada desta vez.", error);

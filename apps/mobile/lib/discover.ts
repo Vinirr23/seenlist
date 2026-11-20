@@ -1,6 +1,19 @@
 import { supabase, getCurrentAuthUser, logPerfTest, logPerfTestTimed } from "@/lib/supabase";
+import { invokeEdge } from "@/lib/edgeFunctions";
 
-const SITE_URL = "https://seenlist.app";
+/**
+ * MIGRAÇÃO SEM VERCEL (2026-11-19) — as 6 buscas deste arquivo chamam a
+ * operação "explore" da Edge Function `tmdb-catalog` (antes: rota Vercel
+ * `/api/tmdb/explore`, com query string). Os parâmetros agora vão no BODY.
+ * MESMO contrato de saída (`{ items, genreMap, page?, totalPages?, source? }`).
+ */
+async function invokeExplore(params: Record<string, unknown>): Promise<DiscoverListResponse> {
+  const { data, error } = await invokeEdge<DiscoverListResponse>("tmdb-catalog", {
+    body: { operation: "explore", ...params },
+  });
+  if (error || !data) throw new Error("discover fetch failed");
+  return data;
+}
 
 export type DiscoverListKey =
   | "trending_series"
@@ -37,10 +50,7 @@ export async function fetchDiscoverList(list: DiscoverListKey, language?: string
    */
   const inicioPerfTest = Date.now();
   try {
-    const languageParam = language ? `&language=${encodeURIComponent(language)}` : "";
-    const response = await fetch(`${SITE_URL}/api/tmdb/explore?list=${list}${languageParam}`);
-    if (!response.ok) throw new Error("discover fetch failed");
-    const data = (await response.json()) as DiscoverListResponse;
+    const data = await invokeExplore({ list, language });
     return data.items;
   } finally {
     const duracao_ms = Date.now() - inicioPerfTest;
@@ -64,20 +74,14 @@ export async function fetchDiscoverList(list: DiscoverListKey, language?: string
 export type GenreDiscoverKey = "genre_movies" | "genre_series";
 
 export async function fetchGenreDiscoverList(kind: GenreDiscoverKey, genreId: number, language?: string): Promise<DiscoverItem[]> {
-  const languageParam = language ? `&language=${encodeURIComponent(language)}` : "";
-  const response = await fetch(`${SITE_URL}/api/tmdb/explore?list=${kind}&genreId=${genreId}${languageParam}`);
-  if (!response.ok) throw new Error("genre discover fetch failed");
-  const data = (await response.json()) as DiscoverListResponse;
+  const data = await invokeExplore({ list: kind, genreId, language });
   return data.items;
 }
 
 export type SimilarDiscoverKey = "similar_movies" | "similar_series";
 
 export async function fetchSimilarDiscoverList(kind: SimilarDiscoverKey, anchorId: number, language?: string): Promise<DiscoverItem[]> {
-  const languageParam = language ? `&language=${encodeURIComponent(language)}` : "";
-  const response = await fetch(`${SITE_URL}/api/tmdb/explore?list=${kind}&anchorId=${anchorId}${languageParam}`);
-  if (!response.ok) throw new Error("similar discover fetch failed");
-  const data = (await response.json()) as DiscoverListResponse;
+  const data = await invokeExplore({ list: kind, anchorId, language });
   return data.items;
 }
 
@@ -104,10 +108,7 @@ export interface PaginatedDiscoverResponse extends DiscoverListResponse {
 }
 
 export async function fetchDiscoverListPage(list: DiscoverListKey, page: number, language?: string): Promise<PaginatedDiscoverResponse> {
-  const languageParam = language ? `&language=${encodeURIComponent(language)}` : "";
-  const response = await fetch(`${SITE_URL}/api/tmdb/explore?list=${list}&page=${page}${languageParam}`);
-  if (!response.ok) throw new Error("discover page fetch failed");
-  return response.json();
+  return (await invokeExplore({ list, page, language })) as PaginatedDiscoverResponse;
 }
 
 export async function fetchGenreDiscoverListPage(
@@ -116,10 +117,7 @@ export async function fetchGenreDiscoverListPage(
   page: number,
   language?: string
 ): Promise<PaginatedDiscoverResponse> {
-  const languageParam = language ? `&language=${encodeURIComponent(language)}` : "";
-  const response = await fetch(`${SITE_URL}/api/tmdb/explore?list=${kind}&genreId=${genreId}&page=${page}${languageParam}`);
-  if (!response.ok) throw new Error("genre discover page fetch failed");
-  return response.json();
+  return (await invokeExplore({ list: kind, genreId, page, language })) as PaginatedDiscoverResponse;
 }
 
 /**
@@ -146,11 +144,7 @@ export async function fetchSimilarDiscoverListPage(
   source: SimilarSource | undefined,
   language?: string
 ): Promise<PaginatedSimilarResponse> {
-  const languageParam = language ? `&language=${encodeURIComponent(language)}` : "";
-  const sourceParam = source ? `&source=${source}` : "";
-  const response = await fetch(`${SITE_URL}/api/tmdb/explore?list=${kind}&anchorId=${anchorId}&page=${page}${languageParam}${sourceParam}`);
-  if (!response.ok) throw new Error("similar discover page fetch failed");
-  return response.json();
+  return (await invokeExplore({ list: kind, anchorId, page, source, language })) as PaginatedSimilarResponse;
 }
 
 /**

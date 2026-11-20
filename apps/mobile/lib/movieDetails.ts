@@ -1,8 +1,7 @@
 import type { MovieDetails, MovieWatchStatus } from "@seenlist/types";
 import { supabase, getCurrentAuthUser } from "@/lib/supabase";
 import { notifyWatchedAction } from "@/lib/reviewPrompt";
-
-const SITE_URL = "https://seenlist.app";
+import { invokeEdge } from "@/lib/edgeFunctions";
 
 /**
  * CORREÇÃO DE DESEMPENHO (2026-09-27, auditoria de performance — item
@@ -37,20 +36,22 @@ export function peekCachedMovieDetails(movieId: string, language: string): Movie
   return cached && cached.expiresAt > Date.now() ? cached.data : null;
 }
 
-/** Idêntico a lib/queries/movie.ts do web. */
+/**
+ * MIGRAÇÃO SEM VERCEL (2026-11-19) — operação "movie-details" da Edge
+ * Function `tmdb-catalog` (antes: `/api/tmdb/movie/[id]`). MESMO contrato
+ * de saída (o objeto `MovieDetails` direto, sem wrapper).
+ */
 export async function fetchMovieDetails(movieId: string, language = "pt-BR"): Promise<MovieDetails> {
   const cacheKey = `${movieId}:${language}`;
   const cached = movieDetailsCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) return cached.data;
 
-  const response = await fetch(`${SITE_URL}/api/tmdb/movie/${movieId}?language=${language}`);
-  if (!response.ok) {
-    const body = await response.json().catch(() => ({}));
-    throw new Error(body.error ?? "movie details fetch failed");
-  }
-  const data = (await response.json()) as MovieDetails;
-  movieDetailsCache.set(cacheKey, { data, expiresAt: Date.now() + MOVIE_DETAILS_TTL_MS });
-  return data;
+  const { data: details, error } = await invokeEdge<MovieDetails>("tmdb-catalog", {
+    body: { operation: "movie-details", movieId, language },
+  });
+  if (error || !details) throw new Error("movie details fetch failed");
+  movieDetailsCache.set(cacheKey, { data: details, expiresAt: Date.now() + MOVIE_DETAILS_TTL_MS });
+  return details;
 }
 
 /**

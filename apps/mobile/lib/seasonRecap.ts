@@ -1,4 +1,4 @@
-const SITE_URL = "https://seenlist.app";
+import { invokeEdge } from "@/lib/edgeFunctions";
 
 export interface SeasonRecapData {
   inThirtySeconds: string;
@@ -33,9 +33,15 @@ function isValidKeyEventsArray(value: unknown): value is string[] {
  */
 export async function fetchSeasonRecap(seriesId: number, seasonNumber: number, language = "pt-BR"): Promise<SeasonRecapData | null> {
   try {
-    const response = await fetch(`${SITE_URL}/api/season-recap/${seriesId}/${seasonNumber}?language=${language}`);
-    if (!response.ok) return null;
-    const data = (await response.json()) as SeasonRecapResponseBody;
+    // MIGRAÇÃO SEM VERCEL (2026-11-19) — Edge Function `season-recap` (antes: `/api/season-recap/[seriesId]/[season]`).
+    // 60s: pode gerar o recap com IA (cache miss); o teto de espera da Edge Function é 150s.
+    const { data: raw, error } = await invokeEdge<SeasonRecapResponseBody>("season-recap", {
+      body: { seriesId, season: seasonNumber, language },
+      timeoutMs: 60_000,
+      requireUser: true, // a função valida a sessão (auth.getUser) — anon key daria 401
+    });
+    if (error || !raw) return null;
+    const data = raw;
     if (!data.available || !data.inThirtySeconds || !isValidKeyEventsArray(data.keyEvents)) return null;
     return { inThirtySeconds: data.inThirtySeconds, keyEvents: data.keyEvents, whereItEnded: data.whereItEnded ?? null };
   } catch (error) {

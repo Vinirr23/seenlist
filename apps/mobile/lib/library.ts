@@ -1,7 +1,7 @@
 import type { LibraryItem, LibraryStatus } from "@seenlist/types";
 import { supabase, getCurrentAuthUser, logPerfTest, logPerfTestTimed } from "@/lib/supabase";
+import { invokeEdge } from "@/lib/edgeFunctions";
 
-const SITE_URL = "https://seenlist.app";
 
 interface MovieStatusRow {
   movie_id: number;
@@ -150,21 +150,31 @@ async function fetchOneLibrarySummariesPage(
      * confirmar ou descartar se é AQUI que o travamento mobile
      * acontece.
      */
-    const response = await logPerfTestTimed(
+    /**
+     * MIGRAÇÃO SEM VERCEL (2026-11-19) — Edge Function `library-summaries`
+     * (antes: rota Vercel `/api/tmdb/library-summaries`). MESMO contrato
+     * (POST { movieIds, seriesIds, language } → { movies, series, timing }).
+     * Faixa "bulk" = no máximo 3 páginas simultâneas (antes: até 8/10 ao
+     * mesmo tempo), timeout de 25s por tentativa e 1 retry só em falha
+     * transitória — ver `edgeFunctions.ts`. A telemetria temporária acima
+     * foi mantida como estava (a remoção dela é outra decisão).
+     */
+    const { data, error } = await logPerfTestTimed(
       "step_library_summaries_http_fetch",
       () =>
-        fetch(`${SITE_URL}/api/tmdb/library-summaries`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ movieIds, seriesIds, language }),
+        invokeEdge<LibrarySummariesResponse>("library-summaries", {
+          body: { movieIds, seriesIds, language },
+          lane: "bulk",
+          timeoutMs: 25_000,
+          retries: 1,
         }),
       { qtd_movie_ids: movieIds.length, qtd_series_ids: seriesIds.length }
     );
-    if (!response.ok) {
-      console.warn(`[library] /api/tmdb/library-summaries respondeu ${response.status} numa página — itens desta página ficam sem poster/título.`);
+    if (error || !data) {
+      console.warn(`[library] library-summaries falhou numa página (${error?.kind ?? "sem dados"}) — itens desta página ficam sem poster/título.`, error);
       return { movies: [], series: [] };
     }
-    return (await response.json()) as LibrarySummariesResponse;
+    return data;
   } catch (error) {
     console.warn("[library] Falha ao buscar uma página de resumos do TMDB — itens desta página ficam sem poster/título.", error);
     return { movies: [], series: [] };

@@ -1,6 +1,5 @@
 import type { WatchProvider } from "@seenlist/types";
-
-const SITE_URL = "https://seenlist.app";
+import { invokeEdge } from "@/lib/edgeFunctions";
 
 export interface EpisodeDetails {
   id: number;
@@ -19,9 +18,15 @@ export interface EpisodePageData {
   watchProviders: WatchProvider[];
 }
 
-/** Idêntico a useEpisodeDetails do web — mesma rota (/api/tmdb/episode/..., já liberada no middleware pro app nativo). */
+/**
+ * MIGRAÇÃO SEM VERCEL (2026-11-19) — operação "episode" da Edge Function
+ * `series-data` (antes: `/api/tmdb/episode/[seriesId]/[season]/[episode]`).
+ * MESMO contrato de saída (`{ episode, watchProviders }`).
+ */
 export async function fetchEpisodePage(seriesId: string, season: number, episode: number, language = "pt-BR"): Promise<EpisodePageData> {
-  const response = await fetch(`${SITE_URL}/api/tmdb/episode/${seriesId}/${season}/${episode}?language=${language}`);
-  if (!response.ok) throw new Error("episode fetch failed");
-  return response.json() as Promise<EpisodePageData>;
+  const { data, error } = await invokeEdge<EpisodePageData>("series-data", {
+    body: { operation: "episode", seriesId, season, episode, language },
+  });
+  if (error || !data) throw new Error("episode fetch failed");
+  return data;
 }
