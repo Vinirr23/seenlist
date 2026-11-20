@@ -11,11 +11,16 @@ import { Text, Skeleton, Glass } from "@/components/ui";
 import { colors, radius, spacing, scrim, fontSize } from "@/lib/theme";
 import { useTranslation } from "@/lib/i18n/LocaleProvider";
 import { RecommendSheet } from "../social/RecommendSheet";
+import { getSeriesMenuStatusActions } from "@/lib/seriesMenuActions";
 
 export interface SeriesQuickActionsSheetProps {
   seriesId: number;
   seriesTitle: string;
   currentStatus: LibraryStatus | null;
+  /** Quantos episódios o usuário já marcou — distingue série nunca tocada de série derivada "Assistindo" (sem linha em `series_status`). */
+  watchedCount: number;
+  /** Se a série já tem pelo menos um episódio lançado — "Começar a assistir" só aparece com isso (ver `lib/seriesMenuActions.ts`). */
+  hasAiredEpisode: boolean;
   isFavorite: boolean;
   onToggleFavorite: () => void;
   onSetStatus: (status: LibraryStatus) => void;
@@ -44,6 +49,9 @@ type SheetView = "menu" | "pick-list";
 export function SeriesQuickActionsSheet({
   seriesId,
   seriesTitle,
+  currentStatus,
+  watchedCount,
+  hasAiredEpisode,
   isFavorite,
   onToggleFavorite,
   onSetStatus,
@@ -60,6 +68,7 @@ export function SeriesQuickActionsSheet({
   const [newListName, setNewListName] = useState("");
   const [addedListId, setAddedListId] = useState<string | null>(null);
   const [showRecommend, setShowRecommend] = useState(false);
+  const statusActions = getSeriesMenuStatusActions({ status: currentStatus, watchedCount, hasAiredEpisode });
 
   async function handleShare() {
     try {
@@ -201,9 +210,23 @@ export function SeriesQuickActionsSheet({
                 <MaterialCommunityIcons name="playlist-plus" size={18} color={colors.text} />
                 <Text style={styles.actionLabel}>{t("movie.addToList")}</Text>
               </Pressable>
-              <ActionRow icon="clock" label={t("seriesCategory.wantToWatch")} onPress={() => onSetStatus("want_to_watch")} />
+              {/* Ações de status conforme a situação da série — ver `lib/seriesMenuActions.ts` (regras e motivo de cada uma). */}
+              {statusActions.includes("startWatching") && (
+                <ActionRow icon="play" label={t("series.startWatching")} onPress={() => onSetStatus("watching")} />
+              )}
+              {statusActions.includes("resumeWatching") && (
+                <ActionRow icon="play" label={t("series.resumeWatching")} onPress={() => onSetStatus("watching")} />
+              )}
+              {statusActions.includes("wantToWatch") && (
+                <ActionRow icon="clock" label={t("seriesCategory.wantToWatch")} onPress={() => onSetStatus("want_to_watch")} />
+              )}
+              {statusActions.includes("removeFromWatchLater") && (
+                <ActionRow icon="clock" label={t("series.removeFromWatchLater")} onPress={() => onSetStatus("want_to_watch")} />
+              )}
               <ActionRow icon="send" label={t("social.recommendToSomeone")} onPress={() => setShowRecommend(true)} />
-              <ActionRow icon="pause-circle" label={t("series.stopWatching")} onPress={() => onSetStatus("paused")} />
+              {statusActions.includes("stopWatching") && (
+                <ActionRow icon="pause-circle" label={t("series.stopWatching")} onPress={() => onSetStatus("paused")} />
+              )}
               <ActionRow icon="trash-2" label={t("series.removeSeries")} danger onPress={() => setConfirmingRemove(true)} />
               <ActionRow icon="share-2" label={t("social.share")} onPress={handleShare} />
 

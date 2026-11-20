@@ -6,6 +6,7 @@ import { useSeriesDetails, useWatchedEpisodes, useSeriesStatus, useIsFavorite } 
 import { dismissRecommendation } from "@/lib/recommendations";
 import { computeSeriesCaughtUpBadge, type SeriesCaughtUpBadge } from "@/lib/seriesCaughtUpBadge";
 import { episodeKey, isEpisodeWatchedSync } from "@/lib/seriesDetails";
+import { todayLocalKey } from "@/lib/localDate";
 import { fetchWatchProgressForTitle, type ListWatchProgress } from "@/lib/listWatchProgress";
 import { tmdbImageUrl } from "@/lib/library";
 import { useTranslation } from "@/lib/i18n/LocaleProvider";
@@ -264,6 +265,15 @@ export default function SeriesDetailScreen() {
    * `series.numberOfEpisodes`.
    */
   const seriesAllWatched = series.numberOfEpisodes > 0 && watchedCount === series.numberOfEpisodes;
+  /**
+   * 2026-11-20 — alimenta o menu "..." (`SeriesQuickActionsSheet`): "Começar a assistir" só aparece se a série já
+   * tem pelo menos um episódio lançado. Sem nenhum, o recálculo automático rebaixaria "Assistindo" pra "Em dia" na
+   * próxima abertura da Home (temporada 0 = especiais, que o recálculo ignora). `.some` para no primeiro lançado — barato mesmo em série longa.
+   */
+  const todayKey = todayLocalKey();
+  const hasAiredEpisode = series.seasons.some(
+    (season) => season.seasonNumber > 0 && season.episodes.some((episode) => !!episode.airDate && episode.airDate <= todayKey)
+  );
 
   /**
    * Marca todos os episódios PENDENTES da série de uma vez (todas as
@@ -670,6 +680,8 @@ export default function SeriesDetailScreen() {
           seriesId={numericId}
           seriesTitle={series.title}
           currentStatus={status}
+          watchedCount={watchedCount}
+          hasAiredEpisode={hasAiredEpisode}
           isFavorite={isFavorite}
           onToggleFavorite={toggleFavorite}
           /*
