@@ -16,8 +16,7 @@ const CONCURRENCY = 10;
  * outra pessoa. Esta rota faz a mesma coisa com a chave de
  * serviço (ignora RLS), recebendo o `user_id` de qualquer conta —
  * só o dono do projeto consegue chamar (checagem dupla: sessão
- * logada E e-mail batendo com `ADMIN_EMAIL`, mesmo padrão de
- * `/api/admin/send-beta-invite`).
+ * logada E e-mail batendo com `ADMIN_EMAIL`).
  */
 async function isAdmin(): Promise<boolean> {
   const supabase = await createClient();

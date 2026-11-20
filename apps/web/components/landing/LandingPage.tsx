@@ -27,7 +27,7 @@ import {
  * "/" virou rota pública em `middleware.ts`, e `app/page.tsx` só
  * redireciona pra "/series" quando HÁ sessão — sem sessão, renderiza
  * esta página. Fora dos grupos de rota (main)/(auth) de propósito,
- * com o próprio cabeçalho (mesmo raciocínio de `app/beta/page.tsx`).
+ * com o próprio cabeçalho.
  *
  * REFORMULAÇÃO (2026-09-04, a pedido — referências visuais: Letterboxd
  * e Serializd) — estrutura da página redesenhada em cima dessas duas
@@ -128,7 +128,7 @@ export default async function LandingPage() {
       <Hero posters={withPoster} />
       <PosterRow items={posterRowItems} />
 
-      {/* Brilho ambiente atrás das seções de fundo liso — mesma dupla âmbar/teal usada em app/beta/page.tsx. */}
+      {/* Brilho ambiente atrás das seções de fundo liso — dupla âmbar/teal do app. */}
       <div
         className="pointer-events-none absolute left-1/2 top-[1400px] h-[560px] w-[900px] -translate-x-1/2 rounded-full bg-primary/10 blur-[140px]"
         aria-hidden="true"
