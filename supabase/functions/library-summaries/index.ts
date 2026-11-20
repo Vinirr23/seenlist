@@ -49,7 +49,29 @@ interface TmdbGenreListResponse {
   genres: { id: number; name: string }[];
 }
 
-async function getGenreMaps(language: string): Promise<{ movie: Record<number, string>; tv: Record<number, string> }> {
+type GenreMaps = { movie: Record<number, string>; tv: Record<number, string> };
+
+// RESTAURAÇÃO (2026-11-19) — MEDIDO em produção: a lista de gêneros era buscada na TMDB (2 chamadas)
+// em TODA requisição que lê o cache, mesmo com 100% de cache hit (`tmdbFetchMs: 0` mas
+// `cacheReadMs` ~540 ms numa segunda chamada). Com até 8 páginas na abertura do app, isso eram até
+// 16 chamadas TMDB + CPU à toa. A lista de gêneros muda raramente: cache em memória do isolado
+// (TTL de 6 h, por idioma, com a mesma Promise compartilhada entre chamadas simultâneas). Em falha
+// a entrada é descartada (a próxima chamada tenta de novo).
+const GENRE_MAPS_TTL_MS = 6 * 60 * 60 * 1000;
+const genreMapsCache = new Map<string, { at: number; value: Promise<GenreMaps> }>();
+
+function getGenreMaps(language: string): Promise<GenreMaps> {
+  const hit = genreMapsCache.get(language);
+  if (hit && Date.now() - hit.at < GENRE_MAPS_TTL_MS) return hit.value;
+  const value = fetchGenreMaps(language);
+  genreMapsCache.set(language, { at: Date.now(), value });
+  value.catch(() => {
+    if (genreMapsCache.get(language)?.value === value) genreMapsCache.delete(language);
+  });
+  return value;
+}
+
+async function fetchGenreMaps(language: string): Promise<GenreMaps> {
   const [movieGenres, tvGenresRaw] = await Promise.all([
     tmdbGet<TmdbGenreListResponse>("/genre/movie/list", { language }),
     tmdbGet<TmdbGenreListResponse>("/genre/tv/list", { language }),
@@ -247,6 +269,14 @@ async function readCacheCombined(
 
   if (error) {
     console.error(`[library-summaries] FALHA AO LER media_summaries_cache — seguindo sem cache (toda esta página vai bater na TMDB diretamente).`, error.message);
+    return {
+      movie: { hits: movieHits, missingIds: movieIds },
+      series: { hits: seriesHits, missingIds: seriesIds },
+    };
+  }
+
+  // Nada no cache -> nem precisa dos mapas de gêneros (evita 2 chamadas TMDB à toa).
+  if (!data || data.length === 0) {
     return {
       movie: { hits: movieHits, missingIds: movieIds },
       series: { hits: seriesHits, missingIds: seriesIds },
