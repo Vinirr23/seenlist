@@ -25,6 +25,7 @@ interface SeriesStatusActivityRow {
   user_id: string;
   series_id: number;
   status: string;
+  created_at: string;
   updated_at: string;
 }
 
@@ -62,6 +63,21 @@ interface ActivityProfileRow {
  */
 export const ACTIVITY_WINDOW_DAYS = 7;
 export const SERIES_ACTIVITY_STATUSES = ["completed", "want_to_watch"] as const;
+
+/** Tolerância entre `created_at` (servidor) e `updated_at` (relógio do aparelho) pra ainda contar como "recém-adicionada". */
+export const NEW_ENTRY_TOLERANCE_MS = 60 * 60 * 1000;
+
+/**
+ * `true` quando a linha de `series_status` já existia bem antes do
+ * último `updated_at` — ou seja, foi só uma troca de status numa
+ * série que já estava na biblioteca, não uma adição nova.
+ */
+export function isStatusChangeOnExistingEntry(row: { created_at: string; updated_at: string }): boolean {
+  const created = Date.parse(row.created_at);
+  const updated = Date.parse(row.updated_at);
+  if (Number.isNaN(created) || Number.isNaN(updated)) return false;
+  return updated - created > NEW_ENTRY_TOLERANCE_MS;
+}
 export const MOVIE_ACTIVITY_STATUSES = ["watched", "want_to_watch"] as const;
 /**
  * CORREÇÃO (2026-10-16, reportado com vídeo — "gap no feed, atividades
@@ -176,7 +192,7 @@ export async function fetchActivityRawData(scope: FeedScope = "following"): Prom
 
   let seriesQuery = supabase
     .from("series_status")
-    .select("user_id, series_id, status, updated_at")
+    .select("user_id, series_id, status, created_at, updated_at")
     .in("status", SERIES_ACTIVITY_STATUSES)
     .gte("updated_at", sinceIso)
     .order("updated_at", { ascending: false })
@@ -227,7 +243,34 @@ export async function fetchActivityRawData(scope: FeedScope = "following"): Prom
   if (movieStatusRows.error) throw movieStatusRows.error;
   if (reviewRows.error) throw reviewRows.error;
 
-  const typedSeriesRows = (seriesStatusRows.data ?? []) as SeriesStatusActivityRow[];
+  /*
+   * BUG REAL CORRIGIDO (2026-11-20, reportado — "coloquei The Chosen e
+   * Georgie & Mandy em 'assistir depois' (já tinha assistido
+   * temporadas anteriores) e foi pro feed como 'adicionou 2 à
+   * lista'") — o feed não tem um registro de evento, ele lê o ESTADO
+   * atual de `series_status`: toda linha `want_to_watch` com
+   * `updated_at` recente virava "adicionou à lista". Só que
+   * `setSeriesStatus` regrava `updated_at` em QUALQUER troca de status
+   * — trocar uma série que já estava na biblioteca (assistindo, em
+   * dia...) pra "assistir depois" ficava idêntico a adicionar uma
+   * nova. Dado real confirmado em produção: as duas séries tinham
+   * `created_at` de 2025 e 2023 (49 e 40 episódios assistidos) e
+   * `updated_at` de poucos segundos atrás.
+   *
+   * Uma adição de verdade cria a linha agora: `created_at` e
+   * `updated_at` ficam praticamente iguais. Se a linha já existia
+   * antes (`updated_at` bem depois de `created_at`), foi só mudança de
+   * status — não vira "adicionou à lista". Tolerância de 1 hora
+   * (`created_at` é do servidor, `updated_at` é do relógio do
+   * aparelho — pode haver diferença de relógio). Sem consulta extra
+   * (usa colunas que já vêm na mesma busca). Limitação conhecida:
+   * série que só tinha episódios marcados e nenhuma linha em
+   * `series_status` (derivada) não é detectada aqui — a linha é criada
+   * no momento da troca.
+   */
+  const typedSeriesRows = ((seriesStatusRows.data ?? []) as SeriesStatusActivityRow[]).filter(
+    (row) => row.status !== "want_to_watch" || !isStatusChangeOnExistingEntry(row)
+  );
   const typedMovieRows = (movieStatusRows.data ?? []) as MovieStatusActivityRow[];
   const typedReviewRows = (reviewRows.data ?? []) as ReviewActivityRow[];
 
