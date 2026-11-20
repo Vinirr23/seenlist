@@ -69,7 +69,7 @@ export default function UpdatePasswordScreen() {
     );
   }
 
-  if (!session) return <RecoveryLinkInvalid />;
+  if (!session) return <RecoveryLinkInvalid detail="no_session" />;
 
   return (
     <Screen bottomInset padded={false}>

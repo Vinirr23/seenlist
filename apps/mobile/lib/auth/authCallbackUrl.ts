@@ -57,7 +57,7 @@ export function parseAuthCallbackUrl(url: string): AuthCallbackParams {
 
 export type AuthCallbackAction =
   /** O Supabase avisou que o link falhou (expirado, já usado...). Nunca tentar criar sessão. */
-  | { kind: "error" }
+  | { kind: "error"; code: string }
   /** Fluxo PKCE — trocar `code` por sessão. */
   | { kind: "pkce"; code: string }
   /** Fluxo implícito — `setSession` com os dois tokens. `isRecovery` vem do `type=recovery`. */
@@ -66,7 +66,10 @@ export type AuthCallbackAction =
   | { kind: "invalid" };
 
 export function classifyAuthCallback(params: AuthCallbackParams): AuthCallbackAction {
-  if (params.error || params.errorCode || params.errorDescription) return { kind: "error" };
+  if (params.error || params.errorCode || params.errorDescription) {
+    // Só o CÓDIGO (ex.: "otp_expired") — nunca a descrição livre nem token.
+    return { kind: "error", code: params.errorCode ?? params.error ?? "unknown" };
+  }
 
   // Os dois tokens têm de vir juntos: com um só, `setSession` falharia de um
   // jeito pouco claro — melhor tratar como link inválido.

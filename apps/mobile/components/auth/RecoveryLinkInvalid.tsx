@@ -10,8 +10,13 @@ import { useTranslation } from "@/lib/i18n/LocaleProvider";
  * redefinição não serve (expirado, já usado, cortado, ou a pessoa chegou em
  * "definir nova senha" sem sessão de recuperação). Sempre dá um caminho de
  * saída: pedir um link novo.
+ *
+ * `detail` é um código técnico curto (ex.: "otp_expired", "no_tokens",
+ * "session_failed") mostrado em letra discreta — a tela dizia só "inválido ou
+ * expirado" pra qualquer causa, e foi assim que um defeito do próprio app
+ * passou por "link expirado". NUNCA recebe URL, token ou e-mail.
  */
-export function RecoveryLinkInvalid() {
+export function RecoveryLinkInvalid({ detail }: { detail?: string }) {
   const router = useRouter();
   const { t } = useTranslation();
 
@@ -22,6 +27,11 @@ export function RecoveryLinkInvalid() {
         <View style={styles.texts}>
           <Text variant="title">{t("auth.recovery.invalidTitle")}</Text>
           <Text variant="muted">{t("auth.recovery.invalidBody")}</Text>
+          {!!detail && (
+            <Text variant="muted" style={styles.detail}>
+              {detail}
+            </Text>
+          )}
         </View>
         <Button onPress={() => router.replace("/(auth)/forgot-password")}>{t("auth.recovery.requestNew")}</Button>
       </View>
@@ -38,5 +48,8 @@ const styles = StyleSheet.create({
   },
   texts: {
     gap: spacing.xs,
+  },
+  detail: {
+    opacity: 0.6,
   },
 });

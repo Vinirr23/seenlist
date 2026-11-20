@@ -7,6 +7,7 @@ import { supabase } from "@/lib/supabase";
 import { registerForPushNotifications, removePushToken } from "@/lib/pushNotifications";
 import { markSessionReady } from "@/lib/appReady";
 import { useTranslation } from "@/lib/i18n/LocaleProvider";
+import "@/lib/auth/authCallbackListener"; // FASE A: registra cedo o listener de links de auth-callback (ver o arquivo)
 
 export type AuthResult = { error: string | null; message?: string };
 
