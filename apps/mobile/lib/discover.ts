@@ -1,4 +1,4 @@
-import { supabase, getCurrentAuthUser, logPerfTest, logPerfTestTimed } from "@/lib/supabase";
+import { supabase, getCurrentAuthUser } from "@/lib/supabase";
 import { invokeEdge } from "@/lib/edgeFunctions";
 
 /**
@@ -41,23 +41,8 @@ interface DiscoverListResponse {
 
 /** Idêntico a lib/queries/discover.ts do web — mesma rota (/api/tmdb/explore, já liberada no middleware pro app nativo). */
 export async function fetchDiscoverList(list: DiscoverListKey, language?: string): Promise<DiscoverItem[]> {
-  /**
-   * INSTRUMENTAÇÃO TEMPORÁRIA 2 (branch de teste, NÃO publicar) — volta
-   * a medir, mas só loga quando `duracao_ms > 500` (ver filtro igual em
-   * `getCurrentAuthUser`, `lib/supabase.ts`) — o 1o gatilho das 15:56
-   * mostrou só 1.1s entre `app_state_change` e `TOKEN_REFRESHED`, bem
-   * menos que os 10-20s sentidos, então a demora real pode estar aqui.
-   */
-  const inicioPerfTest = Date.now();
-  try {
-    const data = await invokeExplore({ list, language });
-    return data.items;
-  } finally {
-    const duracao_ms = Date.now() - inicioPerfTest;
-    if (duracao_ms > 3000) {
-      logPerfTest("fetch_discover_list", { lista: list, duracao_ms, inicio: inicioPerfTest });
-    }
-  }
+  const data = await invokeExplore({ list, language });
+  return data.items;
 }
 
 /**
@@ -158,48 +143,25 @@ export async function fetchSimilarDiscoverListPage(
  * resposta pronta antes de desenhar qualquer botão.
  */
 export async function fetchLibraryStatusesFor(items: { mediaType: "movie" | "series"; id: number }[]): Promise<Map<string, string>> {
-  /**
-   * INSTRUMENTAÇÃO TEMPORÁRIA 2 (branch de teste, NÃO publicar) — ver
-   * comentário em `fetchDiscoverList` acima.
-   */
-  const inicioPerfTest = Date.now();
-  try {
-    const result = new Map<string, string>();
-    const {
-      data: { user },
-    } = await getCurrentAuthUser();
-    if (!user) return result;
+  const result = new Map<string, string>();
+  const {
+    data: { user },
+  } = await getCurrentAuthUser();
+  if (!user) return result;
 
-    const movieIds = items.filter((i) => i.mediaType === "movie").map((i) => i.id);
-    const seriesIds = items.filter((i) => i.mediaType === "series").map((i) => i.id);
+  const movieIds = items.filter((i) => i.mediaType === "movie").map((i) => i.id);
+  const seriesIds = items.filter((i) => i.mediaType === "series").map((i) => i.id);
 
-    /**
-     * INSTRUMENTAÇÃO TEMPORÁRIA 3 (30-31/10, branch de teste, NÃO
-     * publicar) — mede só esta etapa (as 2 consultas em paralelo),
-     * separada do tempo de `getCurrentAuthUser()` acima. Ver
-     * `logPerfTestTimed`, `lib/supabase.ts`.
-     */
-    const [movieResult, seriesResult] = await logPerfTestTimed(
-      "step_fetch_library_statuses_queries",
-      () =>
-        Promise.all([
-          movieIds.length > 0
-            ? supabase.from("movie_status").select("movie_id, status").eq("user_id", user.id).in("movie_id", movieIds)
-            : Promise.resolve({ data: [], error: null }),
-          seriesIds.length > 0
-            ? supabase.from("series_status").select("series_id, status").eq("user_id", user.id).in("series_id", seriesIds)
-            : Promise.resolve({ data: [], error: null }),
-        ]),
-      { qtd_movie_ids: movieIds.length, qtd_series_ids: seriesIds.length }
-    );
+  const [movieResult, seriesResult] = await Promise.all([
+    movieIds.length > 0
+      ? supabase.from("movie_status").select("movie_id, status").eq("user_id", user.id).in("movie_id", movieIds)
+      : Promise.resolve({ data: [], error: null }),
+    seriesIds.length > 0
+      ? supabase.from("series_status").select("series_id, status").eq("user_id", user.id).in("series_id", seriesIds)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
 
-    for (const row of movieResult.data ?? []) result.set(`movie-${row.movie_id}`, row.status);
-    for (const row of seriesResult.data ?? []) result.set(`series-${row.series_id}`, row.status);
-    return result;
-  } finally {
-    const duracao_ms = Date.now() - inicioPerfTest;
-    if (duracao_ms > 3000) {
-      logPerfTest("fetch_library_statuses_for", { duracao_ms, inicio: inicioPerfTest });
-    }
-  }
+  for (const row of movieResult.data ?? []) result.set(`movie-${row.movie_id}`, row.status);
+  for (const row of seriesResult.data ?? []) result.set(`series-${row.series_id}`, row.status);
+  return result;
 }

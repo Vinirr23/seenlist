@@ -28,7 +28,7 @@ import { colors } from "@/lib/theme";
 import { markFontsReady } from "@/lib/appReady";
 import { useInAppUpdateCheck } from "@/lib/inAppUpdate";
 import { useOtaUpdateCheck } from "@/lib/otaUpdate";
-import { useSupabaseAutoRefresh, useJsThreadHeartbeat } from "@/lib/supabase";
+import { useSupabaseAutoRefresh } from "@/lib/supabase";
 import { installGlobalErrorHandler } from "@/lib/globalErrorHandler";
 
 /**
@@ -300,15 +300,6 @@ export default function RootLayout() {
    * registrado uma única vez pra vida inteira do app.
    */
   useSupabaseAutoRefresh();
-  /**
-   * INSTRUMENTAÇÃO TEMPORÁRIA 4 (branch de teste, NÃO publicar) —
-   * rodada 3 da investigação ("investigar diretamente se a thread
-   * JavaScript do SeenList está ficando bloqueada"). Ver comentário
-   * completo em `lib/supabase.ts`, `useJsThreadHeartbeat`. Mesmo
-   * motivo de morar no layout raiz que os hooks acima: precisa existir
-   * em toda tela, registrado uma única vez pra vida inteira do app.
-   */
-  useJsThreadHeartbeat();
   /**
    * O ALVO DE DESFOQUE DA BARRA subiu junto com ela (estava em
    * `app/(tabs)/_layout.tsx`). Os dois precisam andar juntos: o

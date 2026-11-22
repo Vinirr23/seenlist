@@ -1,9 +1,20 @@
 import type { SeriesDetails, LibraryStatus, CastMember } from "@seenlist/types";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { supabase, getCurrentAuthUser, logPerfTest } from "@/lib/supabase";
+import { supabase, getCurrentAuthUser } from "@/lib/supabase";
 import { todayLocalKey } from "@/lib/localDate";
 import { notifyWatchedAction } from "@/lib/reviewPrompt";
 import { invokeEdge } from "@/lib/edgeFunctions";
+import { fetchWatchedEpisodeStats } from "@/lib/library";
+import {
+  buildRecalcSignature,
+  computeMemoValidUntil,
+  createRecalcRunner,
+  isMemoValid,
+  parseRecalcMemo,
+  type RecalcOutcome,
+  type RecalcRunner,
+  type RecalcTriggerOutcome,
+} from "@/lib/recalcRunner";
 
 /**
  * MIGRAÇÃO SEM VERCEL (2026-11-19) — todas as chamadas deste arquivo ao
@@ -827,6 +838,30 @@ const RECALC_STORAGE_KEY = "seenlist:series-recalc-last-run";
 const RECALC_MIN_INTERVAL_MS = 2 * 60 * 60 * 1000;
 
 /**
+ * 2026-11-22 (opção A — carregamento, ver investigação "abertura/recálculo/
+ * biblioteca") — chaves e limites do recálculo. As regras de QUANDO rodar
+ * ficam em `lib/recalcRunner.ts` (puras, testadas); aqui só a cola com o
+ * AsyncStorage.
+ *
+ * - `RECALC_MEMO_KEY`: assinatura do estado (status + episódios assistidos de
+ *   cada série) da última execução COMPLETA, com a validade do resultado.
+ * - `RECALC_UNCHANGED_MAX_AGE_MS`: por quanto tempo, no máximo, um resultado
+ *   anterior ainda vale se NADA mudou do lado do usuário. É o teto do
+ *   atraso pra o app notar sozinho um episódio novo que o TMDB passou a
+ *   listar (o servidor, via `check-new-releases` a cada 4 h, já atualiza o
+ *   status — e mudança de status muda a assinatura e força o recálculo).
+ *   Ajustável: valor MENOR = detecta mais cedo, mas gasta mais rede.
+ * - `RECALC_FAILURE_COOLDOWN_MS`: depois de uma falha, só tenta de novo após
+ *   esse intervalo (antes: ou martelava a cada foco, ou — pior — contava a
+ *   falha como sucesso e esperava 2 h).
+ */
+const RECALC_MEMO_KEY = "seenlist:series-recalc-memo:v1";
+const RECALC_UNCHANGED_MAX_AGE_MS = 6 * 60 * 60 * 1000;
+const RECALC_FAILURE_COOLDOWN_MS = 2 * 60 * 1000;
+
+const recalcRunners = new Map<string, RecalcRunner>();
+
+/**
  * ACHADO DE PERFORMANCE (a pedido — mesmo achado já corrigido no
  * web, "Home lenta") — `recalculateUpToDateSeriesCategories`
  * (abaixo) é cara: pra cada série "up_to_date" faz 1 chamada TMDB de
@@ -835,28 +870,45 @@ const RECALC_MIN_INTERVAL_MS = 2 * 60 * 60 * 1000;
  * (`useFocusEffect`), ainda mais frequente que o "toda montagem" do
  * web (trocar de aba e voltar já disparava de novo).
  *
- * Guarda em `AsyncStorage` (equivalente ao `localStorage` do web) o
- * horário da última execução BEM-SUCEDIDA — se rodou há menos do
- * intervalo mínimo, pula inteiramente. Só grava o carimbo em caso de
- * SUCESSO — se falhar (rede, TMDB fora do ar), tenta de novo no
- * próximo foco em vez de esperar o intervalo todo por causa de uma
- * falha passageira.
+ * 2026-11-22 — agora: (1) uma execução por vez (chamadas simultâneas
+ * compartilham a mesma promise); (2) intervalo mínimo de 2 h guardado em
+ * memória E em AsyncStorage, POR USUÁRIO (antes era um carimbo único do
+ * aparelho: trocar de conta pulava o recálculo da conta nova); (3) falha
+ * não vira carimbo de sucesso. O retorno diz o que aconteceu —
+ * `"wrote"` = categorias foram regravadas (aí vale rebuscar a biblioteca).
  */
-export async function recalculateUpToDateSeriesCategoriesThrottled(): Promise<void> {
-  const lastRun = await AsyncStorage.getItem(RECALC_STORAGE_KEY);
-  if (lastRun && Date.now() - Number(lastRun) < RECALC_MIN_INTERVAL_MS) {
-    return;
-  }
-
-  await recalculateUpToDateSeriesCategories();
-  await AsyncStorage.setItem(RECALC_STORAGE_KEY, String(Date.now()));
-}
-
-export async function recalculateUpToDateSeriesCategories(): Promise<void> {
+export async function recalculateUpToDateSeriesCategoriesThrottled(): Promise<RecalcTriggerOutcome> {
   const {
     data: { user },
   } = await getCurrentAuthUser();
-  if (!user) return;
+  if (!user) return "skipped";
+
+  let runner = recalcRunners.get(user.id);
+  if (!runner) {
+    const lastRunKey = `${RECALC_STORAGE_KEY}:${user.id}`;
+    runner = createRecalcRunner({
+      now: Date.now,
+      readLastRun: async () => {
+        // Cai no carimbo antigo (único do aparelho) só se ainda não há o novo — evita um recálculo à toa logo após a atualização.
+        const raw = (await AsyncStorage.getItem(lastRunKey)) ?? (await AsyncStorage.getItem(RECALC_STORAGE_KEY));
+        const value = raw ? Number(raw) : NaN;
+        return Number.isFinite(value) ? value : null;
+      },
+      writeLastRun: (at) => AsyncStorage.setItem(lastRunKey, String(at)),
+      run: () => recalculateUpToDateSeriesCategories(),
+      minIntervalMs: RECALC_MIN_INTERVAL_MS,
+      failureCooldownMs: RECALC_FAILURE_COOLDOWN_MS,
+    });
+    recalcRunners.set(user.id, runner);
+  }
+  return runner.trigger();
+}
+
+export async function recalculateUpToDateSeriesCategories(): Promise<RecalcOutcome> {
+  const {
+    data: { user },
+  } = await getCurrentAuthUser();
+  if (!user) return "unchanged";
 
   /*
    * CORREÇÃO (bug real, reportado — Re:Zero, Tanya the Evil e Tomb
@@ -880,7 +932,8 @@ export async function recalculateUpToDateSeriesCategories(): Promise<void> {
     .select("series_id, status, last_known_aired_count, last_new_episode_at")
     .eq("user_id", user.id)
     .in("status", ["up_to_date", "watching", "completed"]);
-  if (statusError || !statusRows || statusRows.length === 0) return;
+  if (statusError || !statusRows) return "failed";
+  if (statusRows.length === 0) return "unchanged";
 
   const seriesIds = statusRows.map((row) => row.series_id as number);
   // CORREÇÃO (typecheck real reportado pelo usuário — "Argument of
@@ -908,6 +961,37 @@ export async function recalculateUpToDateSeriesCategories(): Promise<void> {
   const lastNewEpisodeAtBySeriesId = new Map<number, string | null>(
     statusRows.map((row) => [row.series_id as number, (row.last_new_episode_at as string | null) ?? null])
   );
+
+  /*
+   * 2026-11-22 (opção A) — "o resultado anterior ainda vale?": 1 RPC leve
+   * (`get_watched_episode_stats`, 1 linha por série) em vez das ~13 consultas
+   * + dezenas de chamadas de catálogo. Se a assinatura (status + episódios
+   * assistidos de cada série) é IGUAL à da última execução completa e ainda
+   * estamos dentro da validade (`RECALC_UNCHANGED_MAX_AGE_MS`, e nunca além
+   * da virada do dia — `airDate <= hoje` muda à meia-noite), a decisão de
+   * cada série seria a mesma: pula tudo. Qualquer dúvida (RPC falhou, memo
+   * ausente/corrompido) cai no caminho completo de sempre.
+   */
+  const seriesIdSet = new Set(seriesIds);
+  let statsForSignature: Awaited<ReturnType<typeof fetchWatchedEpisodeStats>> | null = null;
+  try {
+    statsForSignature = (await fetchWatchedEpisodeStats(user.id)).filter((stat) => seriesIdSet.has(stat.series_id));
+  } catch (error) {
+    console.warn("[recalculateUpToDateSeriesCategories] Sem estatísticas pra assinatura — segue com o recálculo completo.", error);
+  }
+  if (statsForSignature) {
+    const signatureNow = buildRecalcSignature(
+      statusRows.map((row) => ({ series_id: row.series_id as number, status: String(row.status) })),
+      statsForSignature
+    );
+    let storedMemo: ReturnType<typeof parseRecalcMemo> = null;
+    try {
+      storedMemo = parseRecalcMemo(await AsyncStorage.getItem(RECALC_MEMO_KEY));
+    } catch {
+      storedMemo = null;
+    }
+    if (isMemoValid(storedMemo, user.id, signatureNow, Date.now())) return "unchanged";
+  }
 
   let watchedEpisodeKeysBySeriesId: Map<number, Set<string>>;
   let watchedEpisodeIdsBySeriesId: Map<number, Set<number>>;
@@ -942,8 +1026,11 @@ export async function recalculateUpToDateSeriesCategories(): Promise<void> {
     specialKeysBySeriesId = specialKeysMap;
   } catch (error) {
     console.error("[recalculateUpToDateSeriesCategories] Falha ao buscar dados em lote — categorias não recalculadas desta vez.", error);
-    return;
+    return "failed";
   }
+
+  // Execução "completa" = toda série foi avaliada e a checagem extra respondeu — só então o resultado pode virar memo (ver o fim da função).
+  let runComplete = true;
 
   const updates: {
     user_id: string;
@@ -965,7 +1052,10 @@ export async function recalculateUpToDateSeriesCategories(): Promise<void> {
   const nonSpecialEpisodeCountBySeriesId = new Map<number, number>();
   for (const seriesId of seriesIds) {
     const liveEpisodes = episodesBySeriesId.get(seriesId) ?? [];
-    if (liveEpisodes.length === 0) continue; // TMDB não devolveu nada pra essa série desta vez — não mexe, mais seguro do que arriscar errado.
+    if (liveEpisodes.length === 0) {
+      runComplete = false; // TMDB não devolveu nada pra essa série desta vez — não mexe (mais seguro do que arriscar errado), e não vira memo.
+      continue;
+    }
 
     const watchedEpisodeKeys = watchedEpisodeKeysBySeriesId.get(seriesId) ?? new Set<string>();
     const watchedEpisodeIds = watchedEpisodeIdsBySeriesId.get(seriesId) ?? new Set<number>();
@@ -1039,6 +1129,7 @@ export async function recalculateUpToDateSeriesCategories(): Promise<void> {
         lane: "bulk",
         timeoutMs: 30_000,
       });
+      if (invokeError || !invokeData) runComplete = false;
       if (!invokeError && invokeData) {
         const today = todayLocalKey();
         const data = invokeData;
@@ -1054,6 +1145,7 @@ export async function recalculateUpToDateSeriesCategories(): Promise<void> {
       }
     } catch (error) {
       // Não bloqueia a recalculação principal por causa dessa checagem extra — é um refinamento, não a base.
+      runComplete = false;
       console.error("[recalculateUpToDateSeriesCategories] Falha na checagem extra via next_episode_to_air", error);
     }
   }
@@ -1111,12 +1203,35 @@ export async function recalculateUpToDateSeriesCategories(): Promise<void> {
     }
   }
 
-  if (updates.length === 0) return;
-
-  const { error: upsertError } = await supabase.from("series_status").upsert(updates, { onConflict: "user_id,series_id" });
-  if (upsertError) {
-    console.error("[recalculateUpToDateSeriesCategories] Falha ao gravar categorias recalculadas", upsertError);
+  if (updates.length > 0) {
+    const { error: upsertError } = await supabase.from("series_status").upsert(updates, { onConflict: "user_id,series_id" });
+    if (upsertError) {
+      console.error("[recalculateUpToDateSeriesCategories] Falha ao gravar categorias recalculadas", upsertError);
+      return "failed";
+    }
   }
+
+  // Guarda a assinatura do estado FINAL (com o que acabou de ser gravado) — assim a próxima execução, sem mudança nenhuma, bate com ela.
+  if (runComplete && statsForSignature) {
+    const writtenStatusBySeriesId = new Map<number, string>(updates.map((update): [number, string] => [update.series_id, update.status as string]));
+    const finalSignature = buildRecalcSignature(
+      statusRows.map((row) => ({
+        series_id: row.series_id as number,
+        status: writtenStatusBySeriesId.get(row.series_id as number) ?? String(row.status),
+      })),
+      statsForSignature
+    );
+    try {
+      await AsyncStorage.setItem(
+        RECALC_MEMO_KEY,
+        JSON.stringify({ userId: user.id, signature: finalSignature, validUntil: computeMemoValidUntil(Date.now(), RECALC_UNCHANGED_MAX_AGE_MS) })
+      );
+    } catch (error) {
+      console.warn("[recalculateUpToDateSeriesCategories] Não consegui guardar a assinatura — próxima execução roda completa.", error);
+    }
+  }
+
+  return updates.length > 0 ? "wrote" : "unchanged";
 }
 
 
@@ -1259,57 +1374,32 @@ export async function toggleEpisodeWatched(
   currentlyWatched: boolean,
   episodeId?: number
 ): Promise<void> {
-  /**
-   * INSTRUMENTAÇÃO TEMPORÁRIA (branch de teste
-   * `test/auto-refresh-lock-instrumentation`, NÃO publicar) — essa é a
-   * função por trás do selo "✓ Assistido" ficar girando (confirmado:
-   * primeira linha chama `getCurrentAuthUser()`, o mesmo ponto de
-   * estrangulamento das 3 telas). Só loga quando `duracao_ms > 500` —
-   * ver filtro igual em `getCurrentAuthUser`, `lib/supabase.ts`.
-   */
-  const inicioPerfTest = Date.now();
-  try {
-    const {
-      data: { user },
-    } = await getCurrentAuthUser();
-    if (!user) throw new Error("not authenticated");
+  const {
+    data: { user },
+  } = await getCurrentAuthUser();
+  if (!user) throw new Error("not authenticated");
 
-    if (currentlyWatched) {
-      const { error } = await supabase
-        .from("watched_episodes")
-        .delete()
-        .match({ series_id: seriesId, season_number: seasonNumber, episode_number: episodeNumber, user_id: user.id });
-      if (error) throw error;
-    } else {
-      const { error } = await supabase.from("watched_episodes").insert({
-        user_id: user.id,
-        series_id: seriesId,
-        season_number: seasonNumber,
-        episode_number: episodeNumber,
-        tmdb_episode_id: episodeId ?? null,
-      });
-      if (error) throw error;
-      // Gatilho do prompt de avaliação (rodada 2026-09-24) — só na
-      // marcação de verdade (branch do insert), nunca ao desmarcar.
-      void notifyWatchedAction();
-    }
-
-    await recalculateSeriesCategoryAfterEpisodeChange(seriesId);
-  } finally {
-    const duracao_ms = Date.now() - inicioPerfTest;
-    if (duracao_ms > 3000) {
-      /**
-       * REMOÇÃO (01/11, rodada 3) — `series_id` tirado do payload a
-       * pedido do usuário na verificação final antes da publicação
-       * desta rodada: não é token/sessão/e-mail, mas é conteúdo da
-       * biblioteca do usuário (qual série ele está interagindo), o
-       * que não deveria sair mesmo sendo só pra diagnóstico. Mantém
-       * só duração e timestamp, igual aos outros pontos já
-       * instrumentados.
-       */
-      logPerfTest("toggle_episode_watched", { duracao_ms, inicio: inicioPerfTest });
-    }
+  if (currentlyWatched) {
+    const { error } = await supabase
+      .from("watched_episodes")
+      .delete()
+      .match({ series_id: seriesId, season_number: seasonNumber, episode_number: episodeNumber, user_id: user.id });
+    if (error) throw error;
+  } else {
+    const { error } = await supabase.from("watched_episodes").insert({
+      user_id: user.id,
+      series_id: seriesId,
+      season_number: seasonNumber,
+      episode_number: episodeNumber,
+      tmdb_episode_id: episodeId ?? null,
+    });
+    if (error) throw error;
+    // Gatilho do prompt de avaliação (rodada 2026-09-24) — só na
+    // marcação de verdade (branch do insert), nunca ao desmarcar.
+    void notifyWatchedAction();
   }
+
+  await recalculateSeriesCategoryAfterEpisodeChange(seriesId);
 }
 
 /**

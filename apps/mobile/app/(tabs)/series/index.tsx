@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, useRef, type ReactNode } from "react";
-import { View, ScrollView, RefreshControl, StyleSheet } from "react-native";
+import { View, ScrollView, RefreshControl, StyleSheet, InteractionManager } from "react-native";
 import { useRouter, useFocusEffect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import type { LibraryItem } from "@seenlist/types";
@@ -35,6 +35,9 @@ import { translateDayLabel } from "@/lib/i18n/dayLabels";
 import { colors, spacing } from "@/lib/theme";
 
 const CONTINUE_LIMIT = 8;
+
+/** 2026-11-22 (opção A) — respiro entre "Home pronta" e o início do recálculo pesado de categorias. */
+const RECALC_START_DELAY_MS = 1500;
 
 /**
  * A PEDIDO (2026-09-30 — "quero que apareça por ordem de última
@@ -130,7 +133,19 @@ export default function SeriesHomeScreen() {
     skipFocusRefetch: true,
   });
 
-  const upcoming = useUpcomingEpisodes();
+  /**
+   * 2026-11-22 (opção A) — a busca de rede de "Em breve" deixou de disparar
+   * junto com a abertura do app. Ela começa (a) quando a aba "Em breve" é
+   * aberta — aí na faixa "interactive", é o que a pessoa está olhando — ou
+   * (b) como pré-busca de fundo (faixa "bulk") quando a lista principal da
+   * Home já está pronta (ver o efeito de foco abaixo). O cache local de "Em
+   * breve" continua sendo desenhado na hora, sem rede.
+   */
+  const [upcomingPrefetchReady, setUpcomingPrefetchReady] = useState(false);
+  const upcoming = useUpcomingEpisodes({
+    enabled: upcomingPrefetchReady || tab !== "minha-lista",
+    background: tab === "minha-lista",
+  });
   const { viewMode, setViewMode, isReady: viewModeReady } = useViewModePreference("series-library");
   const { t, locale } = useTranslation();
   const { session } = useAuth();
@@ -228,7 +243,7 @@ export default function SeriesHomeScreen() {
        * servidor) foi quem promoveu alguma série, sem bloquear a
        * exibição inicial.
        */
-      refetchSilently();
+      const libraryFetch = refetchSilently();
       /**
        * CORREÇÃO DE CAUSA RAIZ (2026-10-01, bug real reportado — "marco
        * ou desmarco episódio na tela de detalhes da série, não muda na
@@ -246,13 +261,49 @@ export default function SeriesHomeScreen() {
        * de novo sozinho ao voltar pra Home. Agora o foco força a busca
        * também, igual já fazia com a biblioteca.
        */
-      loadNextEpisodesRef.current();
-      recalculateUpToDateSeriesCategoriesThrottled()
-        .then(() => refetchSilently())
-        .catch((error) => {
-          console.error("[SeriesHomeScreen] Falha ao recalcular categorias em foco", error);
-          refetchSilently();
+      const nextEpisodesFetch = loadNextEpisodesRef.current();
+      /**
+       * 2026-11-22 (opção A — "Home utilizável antes do recálculo") — o
+       * recálculo de categorias (pesado: dezenas de chamadas de catálogo)
+       * não dispara mais junto com a abertura. Só começa DEPOIS que (1) a
+       * biblioteca desta abertura (e a busca de próximos episódios que o
+       * foco dispara) terminou de carregar, (2) as animações/interações em andamento acabaram
+       * (`InteractionManager`) e (3) passou um respiro curto
+       * (`RECALC_START_DELAY_MS`) — a Home já está desenhada e responsiva.
+       *
+       * Sair da tela antes disso cancela o início (a próxima volta agenda de
+       * novo). Voltar à tela, trocar de aba ou reabrir o app NÃO dispara
+       * recálculo repetido: o `...Throttled` só deixa passar 1 execução por
+       * vez e 1 a cada 2 h por usuário (ver `lib/recalcRunner.ts`). A
+       * biblioteca só é rebuscada se o recálculo de fato regravou algo
+       * (`"wrote"`) — antes rebuscava SEMPRE, até quando o recálculo era
+       * pulado pelo intervalo mínimo.
+       */
+      let cancelled = false;
+      let startTimer: ReturnType<typeof setTimeout> | null = null;
+      let interaction: { cancel: () => void } | null = null;
+      Promise.all([libraryFetch.catch(() => undefined), nextEpisodesFetch.catch(() => undefined)]).then(() => {
+        if (cancelled) return;
+        interaction = InteractionManager.runAfterInteractions(() => {
+          if (cancelled) return;
+          setUpcomingPrefetchReady(true);
+          startTimer = setTimeout(() => {
+            if (cancelled) return;
+            recalculateUpToDateSeriesCategoriesThrottled()
+              .then((outcome) => {
+                if (outcome === "wrote") refetchSilently();
+              })
+              .catch((error) => {
+                console.error("[SeriesHomeScreen] Falha ao recalcular categorias em foco", error);
+              });
+          }, RECALC_START_DELAY_MS);
         });
+      });
+      return () => {
+        cancelled = true;
+        if (startTimer) clearTimeout(startTimer);
+        interaction?.cancel();
+      };
     }, [refetchSilently])
   );
 

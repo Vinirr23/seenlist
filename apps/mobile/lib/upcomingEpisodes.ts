@@ -1,7 +1,8 @@
 import { supabase, getCurrentAuthUser } from "@/lib/supabase";
 import { fetchLibraryItems } from "@/lib/library";
 import { todayLocalKey } from "@/lib/localDate";
-import { invokeEdge } from "@/lib/edgeFunctions";
+import { invokeEdge, type EdgeLane } from "@/lib/edgeFunctions";
+import { chunkArray, mapWithConcurrency } from "@/lib/asyncPool";
 
 const RECENTLY_AIRED_DAYS = 7;
 
@@ -30,14 +31,32 @@ export interface UpcomingGroup {
   episodes: UpcomingEpisodeWithBadge[];
 }
 
-async function fetchUpcoming(seriesIds: number[], language = "pt-BR"): Promise<NextEpisodeToAir[]> {
+/**
+ * 2026-11-22 (opção A) — antes mandava TODOS os ids numa chamada só
+ * (biblioteca grande = uma chamada enorme, sem teto de trabalho no
+ * servidor). Agora em pedaços de `UPCOMING_CHUNK_SIZE` ids, no máximo
+ * `UPCOMING_CONCURRENCY` pedaços ao mesmo tempo, pela faixa "bulk" quando é
+ * pré-busca de fundo (a mesma do resto do trabalho de fundo — não disputa com o
+ * que o usuário está vendo). Quando é a aba "Em breve" ABERTA (conteúdo visível), usa a faixa
+ * "interactive", que não espera na fila do trabalho de fundo. Mesmo contrato "tudo ou nada": se algum pedaço falhar, a busca
+ * inteira falha (como antes) e nada parcial vai pro cache.
+ */
+const UPCOMING_CHUNK_SIZE = 25;
+const UPCOMING_CONCURRENCY = 2;
+
+async function fetchUpcoming(seriesIds: number[], language: string, lane: EdgeLane): Promise<NextEpisodeToAir[]> {
   if (seriesIds.length === 0) return [];
-  // MIGRAÇÃO SEM VERCEL (2026-11-19) — operação "upcoming" da Edge Function `tmdb-catalog`. MESMO contrato (`{ episodes }`).
-  const { data, error } = await invokeEdge<{ episodes: NextEpisodeToAir[] }>("tmdb-catalog", {
-    body: { operation: "upcoming", seriesIds, language },
+  const chunks = chunkArray(seriesIds, UPCOMING_CHUNK_SIZE);
+  const responses = await mapWithConcurrency(chunks, UPCOMING_CONCURRENCY, async (ids) => {
+    // MIGRAÇÃO SEM VERCEL (2026-11-19) — operação "upcoming" da Edge Function `tmdb-catalog`. MESMO contrato (`{ episodes }`).
+    const { data, error } = await invokeEdge<{ episodes: NextEpisodeToAir[] }>("tmdb-catalog", {
+      body: { operation: "upcoming", seriesIds: ids, language },
+      lane,
+    });
+    if (error || !data) throw new Error("upcoming fetch failed");
+    return data.episodes;
   });
-  if (error || !data) throw new Error("upcoming fetch failed");
-  return data.episodes;
+  return responses.flat();
 }
 
 async function fetchWatchedStatus(episodes: NextEpisodeToAir[]): Promise<Set<string>> {
@@ -124,11 +143,11 @@ function formatDayLabel(daysUntil: number, dateKey: string): string {
  * quanto pela futura aba "Em breve" de Séries — mesma função, sem
  * duplicar a regra em dois lugares (mesmo espírito do web).
  */
-export async function fetchUpcomingRaw(language = "pt-BR"): Promise<{ episodes: NextEpisodeToAir[]; watchedKeys: string[] }> {
+export async function fetchUpcomingRaw(language = "pt-BR", lane: EdgeLane = "interactive"): Promise<{ episodes: NextEpisodeToAir[]; watchedKeys: string[] }> {
   const items = await fetchLibraryItems(undefined, language);
   const seriesIds = items.filter((item) => item.mediaType === "series" && (item.status === "watching" || item.status === "up_to_date")).map((item) => item.id);
 
-  const episodes = await fetchUpcoming(seriesIds, language);
+  const episodes = await fetchUpcoming(seriesIds, language, lane);
   const watchedKeys = await fetchWatchedStatus(episodes);
   return { episodes, watchedKeys: [...watchedKeys] };
 }
