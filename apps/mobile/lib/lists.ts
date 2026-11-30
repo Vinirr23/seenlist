@@ -1,5 +1,5 @@
 import { supabase, getCurrentAuthUser } from "@/lib/supabase";
-import { fetchDisplaySummaries } from "@/lib/library";
+import { fetchDisplaySummaries, fetchDisplaySummariesCached } from "@/lib/library";
 import type { VerifiedTier } from "./publicProfile";
 
 /**
@@ -291,7 +291,11 @@ export async function fetchMyListsWithPreview(language = "pt-BR"): Promise<ListW
       else seriesIds.push(item.media_id);
     }
   }
-  const { movies, series } = await fetchDisplaySummaries(movieIds, seriesIds, language);
+  // CORREÇÃO (2026-11-30, "Minhas listas" demorava a carregar na abertura do app) — antes: `fetchDisplaySummaries`
+  // (sem cache, faixa "bulk" compartilhada com recálculo/biblioteca/"Em breve" → ficava na fila atrás deles).
+  // Agora: cache em memória de 5 min (pôsteres já buscados pela biblioteca nem vão à rede) + faixa "interactive"
+  // pros que faltam (não espera vaga na fila "bulk"). `fetchListItems` (detalhe da lista) NÃO foi alterada.
+  const { movies, series } = await fetchDisplaySummariesCached(movieIds, seriesIds, language, "interactive");
 
   return lists.map((list) => {
     const items = previewItemsByList.get(list.id) ?? [];

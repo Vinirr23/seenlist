@@ -1,6 +1,6 @@
 import type { LibraryItem, LibraryStatus } from "@seenlist/types";
 import { supabase, getCurrentAuthUser } from "@/lib/supabase";
-import { invokeEdge } from "@/lib/edgeFunctions";
+import { invokeEdge, type EdgeLane } from "@/lib/edgeFunctions";
 
 
 interface MovieStatusRow {
@@ -135,7 +135,8 @@ function chunkIds(ids: number[], size: number): number[][] {
 async function fetchOneLibrarySummariesPage(
   movieIds: number[],
   seriesIds: number[],
-  language: string
+  language: string,
+  lane: EdgeLane
 ): Promise<LibrarySummariesResponse> {
   if (movieIds.length === 0 && seriesIds.length === 0) {
     return { movies: [], series: [] };
@@ -151,7 +152,7 @@ async function fetchOneLibrarySummariesPage(
      */
     const { data, error } = await invokeEdge<LibrarySummariesResponse>("library-summaries", {
       body: { movieIds, seriesIds, language },
-      lane: "bulk",
+      lane,
       timeoutMs: 25_000,
       retries: 1,
     });
@@ -170,7 +171,16 @@ async function fetchOneLibrarySummariesPage(
 export async function fetchDisplaySummaries(
   movieIds: number[],
   seriesIds: number[],
-  language = "pt-BR"
+  language = "pt-BR",
+  /**
+   * CORREÇÃO (2026-11-30, "Minhas listas" demorava a carregar na abertura do
+   * app) — faixa do `invokeEdge`. Padrão continua "bulk" (semáforo de 3, o
+   * mesmo da biblioteca/recálculo/"Em breve"), então TODOS os chamadores
+   * existentes se comportam exatamente como antes. Só quem passa
+   * "interactive" (hoje: `fetchMyListsWithPreview`) sai na hora, sem esperar
+   * vaga na fila `bulk`.
+   */
+  lane: EdgeLane = "bulk"
 ): Promise<{ movies: Record<number, MediaSummary>; series: Record<number, MediaSummary> }> {
   if (movieIds.length === 0 && seriesIds.length === 0) {
     return { movies: {}, series: {} };
@@ -182,7 +192,7 @@ export async function fetchDisplaySummaries(
 
   const pages = await Promise.all(
     Array.from({ length: pageCount }, (_, index) =>
-      fetchOneLibrarySummariesPage(movieChunks[index] ?? [], seriesChunks[index] ?? [], language)
+      fetchOneLibrarySummariesPage(movieChunks[index] ?? [], seriesChunks[index] ?? [], language, lane)
     )
   );
 
@@ -219,7 +229,8 @@ const summaryCache = new Map<string, { data: MediaSummary; expiresAt: number }>(
 export async function fetchDisplaySummariesCached(
   movieIds: number[],
   seriesIds: number[],
-  language = "pt-BR"
+  language = "pt-BR",
+  lane: EdgeLane = "bulk" // repassada a `fetchDisplaySummaries` só nos itens que faltam no cache — ver comentário lá.
 ): Promise<{ movies: Record<number, MediaSummary>; series: Record<number, MediaSummary> }> {
   const now = Date.now();
   const movies: Record<number, MediaSummary> = {};
@@ -245,7 +256,7 @@ export async function fetchDisplaySummariesCached(
   }
 
   if (missingMovieIds.length > 0 || missingSeriesIds.length > 0) {
-    const fetched = await fetchDisplaySummaries(missingMovieIds, missingSeriesIds, language);
+    const fetched = await fetchDisplaySummaries(missingMovieIds, missingSeriesIds, language, lane);
     const expiresAt = Date.now() + SUMMARY_CACHE_TTL_MS;
     for (const [id, summary] of Object.entries(fetched.movies)) {
       summaryCache.set(`movie:${id}:${language}`, { data: summary, expiresAt });
