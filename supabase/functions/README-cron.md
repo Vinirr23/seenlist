@@ -5,6 +5,7 @@
 ```bash
 supabase functions deploy check-new-releases
 supabase functions deploy send-push-notifications
+supabase functions deploy check-movie-releases
 supabase functions deploy daily-status-recalc
 supabase functions deploy week-review-pregenerate
 supabase functions deploy week-review-notify
@@ -106,6 +107,23 @@ select cron.schedule(
   $$
   select net.http_post(
     url := 'https://<seu-project-ref>.supabase.co/functions/v1/week-review-notify',
+    headers := jsonb_build_object('Authorization', 'Bearer <SERVICE_ROLE_KEY>')
+  );
+  $$
+);
+
+-- Estreia de filme no cinema (2026-12-01) — 01:01 de Brasília = 04:01 UTC.
+-- Só crie DEPOIS de: migration `20261201000000_movie_release_notifications.sql`
+-- aplicada, OTA do app publicado (e já espalhado), deploy de
+-- `send-push-notifications` com o case `movie_release` e carga inicial
+-- de `movie_release_watch` feita (chamadas manuais com `"sync": true`, ver
+-- cabeçalho de `check-movie-releases/index.ts`). Desligar: `select cron.unschedule('check-movie-releases-daily');`
+select cron.schedule(
+  'check-movie-releases-daily',
+  '1 4 * * *', -- 04:01 UTC = 01:01 em Brasília
+  $$
+  select net.http_post(
+    url := 'https://<seu-project-ref>.supabase.co/functions/v1/check-movie-releases',
     headers := jsonb_build_object('Authorization', 'Bearer <SERVICE_ROLE_KEY>')
   );
   $$

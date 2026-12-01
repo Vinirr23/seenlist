@@ -254,6 +254,27 @@ function buildMessage(
       };
     }
     /*
+     * NOVO (2026-12-01) — estreia de filme no cinema (Brasil, estreia
+     * ampla). Inserida por `check-movie-releases` (cron 01:01 Brasília)
+     * nos marcos 7 dias / 1 dia / hoje — `payload.daysUntil` diz qual.
+     * Textos aprovados pelo usuário. Se `title` faltar (não deve), cai
+     * num título genérico em vez de mandar push com título vazio.
+     */
+    case "movie_release": {
+      if (!n.target_media_id) return null;
+      const movieTitle = typeof n.payload?.title === "string" && n.payload.title ? n.payload.title : "Filme da sua lista";
+      const daysUntil = typeof n.payload?.daysUntil === "number" ? n.payload.daysUntil : null;
+      const body =
+        daysUntil === 0
+          ? "Estreia hoje no cinema"
+          : daysUntil === 1
+            ? "Estreia amanhã no cinema"
+            : daysUntil !== null && daysUntil > 1
+              ? `Faltam ${daysUntil} dias para estrear no cinema`
+              : "Estreia em breve no cinema";
+      return { title: `🎬 ${movieTitle}`, body, deepLink: `/movies/${n.target_media_id}` };
+    }
+    /*
      * NOVO (2026-10-07) — "Novidades": notificação de lançamento,
      * reutilizável pra qualquer anúncio futuro (ver migration
      * `20261007030000_whats_new.sql`). Texto fixo, sem ator/mídia —
