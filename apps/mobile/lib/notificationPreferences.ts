@@ -4,6 +4,7 @@ export interface NotificationPreferences {
   episodeNew: boolean;
   seasonPremiere: boolean;
   movieRelease: boolean;
+  seriesLifecycle: boolean;
   commentReply: boolean;
   commentLike: boolean;
   reviewLike: boolean;
@@ -13,6 +14,7 @@ const DEFAULT_PREFERENCES: NotificationPreferences = {
   episodeNew: true,
   seasonPremiere: true,
   movieRelease: true,
+  seriesLifecycle: true,
   commentReply: true,
   commentLike: true,
   reviewLike: true,
@@ -22,6 +24,7 @@ const COLUMN_BY_FIELD: Record<keyof NotificationPreferences, string> = {
   episodeNew: "episode_new",
   seasonPremiere: "season_premiere",
   movieRelease: "movie_release",
+  seriesLifecycle: "series_lifecycle",
   commentReply: "comment_reply",
   commentLike: "comment_like",
   reviewLike: "review_like",
@@ -42,7 +45,7 @@ export async function fetchNotificationPreferences(): Promise<NotificationPrefer
 
   const { data, error } = await supabase
     .from("notification_preferences")
-    .select("episode_new, season_premiere, movie_release, comment_reply, comment_like, review_like")
+    .select("episode_new, season_premiere, movie_release, series_lifecycle, comment_reply, comment_like, review_like")
     .eq("user_id", user.id)
     .maybeSingle();
   if (error) throw error;
@@ -52,6 +55,7 @@ export async function fetchNotificationPreferences(): Promise<NotificationPrefer
     episodeNew: data.episode_new,
     seasonPremiere: data.season_premiere,
     movieRelease: data.movie_release ?? true,
+    seriesLifecycle: data.series_lifecycle ?? true,
     commentReply: data.comment_reply,
     commentLike: data.comment_like,
     reviewLike: data.review_like,

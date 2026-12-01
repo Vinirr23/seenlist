@@ -9,6 +9,7 @@ const DEFAULTS: NotificationPreferences = {
   episodeNew: true,
   seasonPremiere: true,
   movieRelease: true,
+  seriesLifecycle: true,
   commentReply: true,
   commentLike: true,
   reviewLike: true,

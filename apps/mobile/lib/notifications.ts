@@ -47,7 +47,10 @@ export type NotificationType =
   // Criada pela Edge Function `check-movie-releases` (payload:
   // `{ title, daysUntil }`, `target_media_type = 'movie'`). Linka direto
   // pro filme pela rota genérica de mídia (`getNotificationRoute`).
-  | "movie_release";
+  | "movie_release"
+  // SÉRIE RENOVADA / CANCELADA (2026-12-01) — criadas por `syncSeriesLifecycle` (dentro da Edge Function `check-new-releases`); `target_media_type = 'series'`, título em `payload.title`. Linkam pra série pela rota genérica de mídia (`getNotificationRoute`).
+  | "series_renewed"
+  | "series_canceled";
 
 export interface AppNotification {
   id: string;
@@ -178,8 +181,10 @@ export async function fetchNotifications(language = "pt-BR"): Promise<AppNotific
       targetId: row.target_id ?? null,
       mediaType: (row.target_media_type as "movie" | "series" | null) ?? null,
       mediaId: row.target_media_id ?? null,
-      // `movie_release` guarda o título no payload — rede de segurança se o resumo do TMDB falhar.
-      mediaTitle: summary?.title ?? (row.type === "movie_release" ? (payload?.title ?? null) : null),
+      // `movie_release` / `series_renewed` / `series_canceled` guardam o título no payload — rede de segurança se o resumo do TMDB falhar.
+      mediaTitle:
+        summary?.title ??
+        (row.type === "movie_release" || row.type === "series_renewed" || row.type === "series_canceled" ? (payload?.title ?? null) : null),
       mediaPosterPath: summary?.posterPath ?? null,
       message: payload?.message ?? null,
       listName: payload?.listName ?? null,

@@ -28,6 +28,7 @@ export default function NotificationSettingsScreen() {
     { field: "episodeNew", label: t("settings.notifEpisodeNew") },
     { field: "seasonPremiere", label: t("settings.notifSeasonPremiere") },
     { field: "movieRelease", label: t("settings.notifMovieRelease") },
+    { field: "seriesLifecycle", label: t("settings.notifSeriesLifecycle") },
     { field: "commentReply", label: t("settings.notifCommentReply") },
     { field: "commentLike", label: t("settings.notifCommentLike") },
     { field: "reviewLike", label: t("settings.notifReviewLike") },

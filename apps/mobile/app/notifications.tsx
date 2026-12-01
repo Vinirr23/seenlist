@@ -79,6 +79,11 @@ function getNotificationMessage(n: AppNotification, t: (key: string, vars?: Reco
       if (n.daysUntil === 1) return t("notifications.movieReleaseTomorrow", { title });
       if (n.daysUntil != null && n.daysUntil > 1) return t("notifications.movieReleaseDays", { title, days: n.daysUntil });
       return t("notifications.movieReleaseGeneric", { title });
+    // SÉRIE RENOVADA / CANCELADA (2026-12-01).
+    case "series_renewed":
+      return t("notifications.seriesRenewed", { title });
+    case "series_canceled":
+      return t("notifications.seriesCanceled", { title });
   }
 }
 
