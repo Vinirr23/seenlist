@@ -1,5 +1,5 @@
 import { supabase, getCurrentAuthUser } from "@/lib/supabase";
-import { fetchDisplaySummaries } from "@/lib/library";
+import { fetchDisplaySummariesCached } from "@/lib/library";
 
 /**
  * A PEDIDO (2026-09-15 — sino de notificações no Perfil, web + mobile).
@@ -137,7 +137,7 @@ export async function fetchNotifications(language = "pt-BR"): Promise<AppNotific
 
   const movieIds = rows.filter((r) => r.target_media_type === "movie" && r.target_media_id != null).map((r) => r.target_media_id!);
   const seriesIds = rows.filter((r) => r.target_media_type === "series" && r.target_media_id != null).map((r) => r.target_media_id!);
-  const summaries = await fetchDisplaySummaries(movieIds, seriesIds, language);
+  const summaries = await fetchDisplaySummariesCached(movieIds, seriesIds, language);
 
   return rows.map((row) => {
     const actor = row.actor_id ? profileById.get(row.actor_id) : null;

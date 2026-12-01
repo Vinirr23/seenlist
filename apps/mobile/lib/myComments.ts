@@ -1,5 +1,5 @@
 import { supabase, getCurrentAuthUser } from "@/lib/supabase";
-import { fetchDisplaySummaries } from "@/lib/library";
+import { fetchDisplaySummariesCached } from "@/lib/library";
 
 export interface MyComment {
   id: string;
@@ -37,7 +37,7 @@ export async function fetchMyComments(language = "pt-BR"): Promise<MyComment[]> 
   const rows = data ?? [];
   const movieIds = [...new Set(rows.filter((r) => r.media_type === "movie").map((r) => r.media_id))];
   const seriesIds = [...new Set(rows.filter((r) => r.media_type === "series").map((r) => r.media_id))];
-  const summaries = await fetchDisplaySummaries(movieIds, seriesIds, language);
+  const summaries = await fetchDisplaySummariesCached(movieIds, seriesIds, language);
 
   return rows.map((r) => {
     const summary = r.media_type === "movie" ? summaries.movies[r.media_id] : summaries.series[r.media_id];

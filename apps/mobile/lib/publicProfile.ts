@@ -1,6 +1,6 @@
 import type { LibraryItem } from "@seenlist/types";
 import { supabase, getCurrentAuthUser } from "@/lib/supabase";
-import { fetchDisplaySummaries, fetchLibraryItems, type MediaSummary } from "@/lib/library";
+import { fetchDisplaySummariesCached, fetchLibraryItems, type MediaSummary } from "@/lib/library";
 
 export type ProfileVisibility = "public" | "followers" | "private";
 
@@ -124,7 +124,7 @@ export async function fetchPublicFavorites(userId: string, language = "pt-BR"): 
   const seriesIds = rows.filter((r) => r.media_type === "series").map((r) => r.media_id);
   if (movieIds.length === 0 && seriesIds.length === 0) return [];
 
-  const summaries = await fetchDisplaySummaries(movieIds, seriesIds, language);
+  const summaries = await fetchDisplaySummariesCached(movieIds, seriesIds, language);
   const now = new Date().toISOString();
 
   const toItem = (mediaType: "movie" | "series") => (summary: MediaSummary): LibraryItem => ({

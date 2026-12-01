@@ -1,5 +1,5 @@
 import { supabase, getCurrentAuthUser } from "@/lib/supabase";
-import { fetchDisplaySummaries, fetchDisplaySummariesCached } from "@/lib/library";
+import { fetchDisplaySummariesCached } from "@/lib/library";
 import type { VerifiedTier } from "./publicProfile";
 
 /**
@@ -220,7 +220,7 @@ export async function fetchListItems(listId: string, language = "pt-BR"): Promis
 
   const movieIds = rows.filter((r) => r.media_type === "movie").map((r) => r.media_id);
   const seriesIds = rows.filter((r) => r.media_type === "series").map((r) => r.media_id);
-  const summaries = await fetchDisplaySummaries(movieIds, seriesIds, language);
+  const summaries = await fetchDisplaySummariesCached(movieIds, seriesIds, language);
 
   return rows.map((row) => {
     const summary = row.media_type === "movie" ? summaries.movies[row.media_id] : summaries.series[row.media_id];

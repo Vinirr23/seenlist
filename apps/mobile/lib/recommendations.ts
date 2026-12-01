@@ -1,5 +1,5 @@
 import { supabase, getCurrentAuthUser } from "@/lib/supabase";
-import { fetchDisplaySummaries } from "@/lib/library";
+import { fetchDisplaySummariesCached } from "@/lib/library";
 
 /**
  * TASK-169 — porta de `lib/queries/recommendations.ts` do web. Mesma
@@ -65,7 +65,7 @@ export async function fetchReceivedRecommendations(language = "pt-BR"): Promise<
 
   const movieIds = rows.filter((r) => r.media_type === "movie").map((r) => r.media_id);
   const seriesIds = rows.filter((r) => r.media_type === "series").map((r) => r.media_id);
-  const summaries = await fetchDisplaySummaries(movieIds, seriesIds, language);
+  const summaries = await fetchDisplaySummariesCached(movieIds, seriesIds, language);
 
   return rows.map((row) => {
     const sender = profileById.get(row.sender_id);
