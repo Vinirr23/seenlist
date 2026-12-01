@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ScrollView, View, StyleSheet } from "react-native";
 import { Screen, GlassTargetProvider, AmbientGlow, type GlowBlob } from "@/components/ui";
 import { SearchBar } from "@/components/explore/SearchBar";
@@ -8,7 +8,7 @@ import { ExploreMoviesTab } from "@/components/explore/ExploreMoviesTab";
 import { ExploreSeriesTab } from "@/components/explore/ExploreSeriesTab";
 import { spacing } from "@/lib/theme";
 import { useTabBarClearance } from "@/lib/useTabBarClearance";
-import { useDockVisibility } from "@/lib/useDockVisibility";
+import { useDockVisibility, useDockScrollToTop } from "@/lib/useDockVisibility";
 
 /**
  * PORTE DO WEB (2026-09-02 — "vamos implementar as mudanças que
@@ -71,6 +71,11 @@ export default function ExploreScreen() {
   const [query, setQuery] = useState("");
   // NOVO (a pedido, 2026-10-16 — "em todas as telas adiciona a barra de navegações o esconder ao rolar") — ver `lib/useDockVisibility.tsx`.
   const { reportDockScroll, resetDockVisible } = useDockVisibility();
+  // NOVO (2026-12-01) — tocar em "Explorar" no dock com a aba já ativa rola pro topo (resultados da busca OU descoberta; só uma ScrollView existe por vez, então uma ref serve).
+  const scrollRef = useRef<ScrollView>(null);
+  useDockScrollToTop("explore", () => {
+    scrollRef.current?.scrollTo({ y: 0, animated: true });
+  });
   // A busca e as abas (Filmes/Séries) usam duas `ScrollView` DIFERENTES
   // (mutuamente exclusivas — ver JSX abaixo); trocar entre elas monta
   // uma `ScrollView` nova do offset 0, então zera a barra junto.
@@ -122,6 +127,7 @@ export default function ExploreScreen() {
 
         {query ? (
           <ScrollView
+            ref={scrollRef}
             onScroll={reportDockScroll}
             scrollEventThrottle={16}
             contentContainerStyle={[styles.content, { paddingBottom: tabBarClearance }]}
@@ -150,6 +156,7 @@ export default function ExploreScreen() {
               * própria implementação, em `app/(tabs)/feed.tsx`.
               */}
             <ScrollView
+              ref={scrollRef}
               onScroll={reportDockScroll}
               scrollEventThrottle={16}
               contentContainerStyle={[styles.discoverContent, { paddingBottom: tabBarClearance }]}

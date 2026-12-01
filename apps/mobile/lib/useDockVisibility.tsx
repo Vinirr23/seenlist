@@ -48,6 +48,18 @@ type DockVisibilityContextValue = {
    * quando a tela muda de aba SEM mudar de rota.
    */
   resetDockVisible: () => void;
+  /**
+   * NOVO (a pedido, 2026-12-01 — "aperto em séries na barra de navegação
+   * pra voltar pro topo, mas não volta"). A barra mora FORA do navegador
+   * `Tabs` (`tabBar={() => null}`), então o `tabPress`/`useScrollToTop` do
+   * React Navigation nunca dispara. Este registro é o substituto: cada aba
+   * registra (via `useDockScrollToTop`) uma função que rola a lista que
+   * está VISÍVEL pro topo; a barra chama `scrollTabToTop(aba)` quando o
+   * toque é na aba que já está ativa. Devolve `false` se a aba não
+   * registrou nada.
+   */
+  registerScrollToTop: (tab: string, fn: () => void) => () => void;
+  scrollTabToTop: (tab: string) => boolean;
 };
 
 const DockVisibilityContext = createContext<DockVisibilityContextValue | null>(null);
@@ -103,17 +115,54 @@ export function DockVisibilityProvider({ children }: { children: ReactNode }) {
     setHidden(false);
   }, []);
 
+  // Ref (não state) de propósito: registrar/chamar não pode re-renderizar nada.
+  const scrollHandlersRef = useRef(new Map<string, () => void>());
+  const registerScrollToTop = useCallback((tab: string, fn: () => void) => {
+    scrollHandlersRef.current.set(tab, fn);
+    return () => {
+      // só remove se ainda for a MINHA função (evita apagar o registro de uma montagem mais nova).
+      if (scrollHandlersRef.current.get(tab) === fn) scrollHandlersRef.current.delete(tab);
+    };
+  }, []);
+  const scrollTabToTop = useCallback((tab: string) => {
+    const fn = scrollHandlersRef.current.get(tab);
+    if (!fn) return false;
+    fn();
+    return true;
+  }, []);
+
   const dockTranslateY = useMemo(
     () => dockOpacity.interpolate({ inputRange: [0, 1], outputRange: [HIDE_DISTANCE, 0] }),
     [dockOpacity]
   );
 
   const value = useMemo<DockVisibilityContextValue>(
-    () => ({ dockOpacity, dockTranslateY, dockHidden: hidden, reportDockScroll, resetDockVisible }),
-    [dockOpacity, dockTranslateY, hidden, reportDockScroll, resetDockVisible]
+    () => ({
+      dockOpacity,
+      dockTranslateY,
+      dockHidden: hidden,
+      reportDockScroll,
+      resetDockVisible,
+      registerScrollToTop,
+      scrollTabToTop,
+    }),
+    [dockOpacity, dockTranslateY, hidden, reportDockScroll, resetDockVisible, registerScrollToTop, scrollTabToTop]
   );
 
   return <DockVisibilityContext.Provider value={value}>{children}</DockVisibilityContext.Provider>;
+}
+
+/**
+ * Registra, pra aba `tab` (nome da rota em `(tabs)`: "series", "movies",
+ * "feed", "explore", "profile"), a função que rola a lista visível pro
+ * topo. Guarda sempre a versão mais recente de `scrollToTop` numa ref, então
+ * a função pode ler estado atual (ex.: sub-aba aberta) sem re-registrar.
+ */
+export function useDockScrollToTop(tab: string, scrollToTop: () => void): void {
+  const { registerScrollToTop } = useDockVisibility();
+  const latestRef = useRef(scrollToTop);
+  latestRef.current = scrollToTop;
+  useEffect(() => registerScrollToTop(tab, () => latestRef.current()), [tab, registerScrollToTop]);
 }
 
 /** Pra telas: só `reportDockScroll` (ligar no `onScroll` da lista principal) e, se a tela tiver abas internas, `resetDockVisible`. */

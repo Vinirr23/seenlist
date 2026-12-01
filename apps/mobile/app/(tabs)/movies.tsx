@@ -21,7 +21,7 @@ import { Screen, Text, GlassTargetProvider, AmbientGlow, PressableScale } from "
 import { PosterGridItem, usePosterCardWidth, POSTER_GRID_GAP } from "@/components/media/PosterGrid";
 import { WhatToWatchSheet } from "@/components/media/WhatToWatchSheet";
 import { useTabBarClearance } from "@/lib/useTabBarClearance";
-import { useDockVisibility } from "@/lib/useDockVisibility";
+import { useDockVisibility, useDockScrollToTop } from "@/lib/useDockVisibility";
 import { LibraryGridSkeleton } from "@/components/media/LibraryGridSkeleton";
 import { EmptyShelf } from "@/components/media/EmptyShelf";
 import { EmptyLibraryHero } from "@/components/media/EmptyLibraryHero";
@@ -90,6 +90,12 @@ export default function MoviesScreen() {
   // NOVO (a pedido, 2026-10-16 — "em todas as telas adiciona a barra de navegações o esconder ao rolar") — ver `lib/useDockVisibility.tsx`.
   const { reportDockScroll, resetDockVisible } = useDockVisibility();
   const [tab, setTab] = useState<HomeTab>("minha-lista");
+  // NOVO (2026-12-01) — tocar em "Filmes" no dock com a aba já ativa rola a lista visível pro topo (só uma das duas FlatLists existe por vez, então uma ref serve).
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const listRef = useRef<FlatList<any>>(null);
+  useDockScrollToTop("movies", () => {
+    listRef.current?.scrollToOffset({ offset: 0, animated: true });
+  });
   // NOVO (a pedido, 2026-10-15 — "O que assistir?"). Ver `components/media/WhatToWatchSheet.tsx` pro resto da feature.
   const [whatToWatchOpen, setWhatToWatchOpen] = useState(false);
   const { items, isLoading, isError, refreshing, refetch } = useLibraryItems();
@@ -406,6 +412,7 @@ export default function MoviesScreen() {
           </View>
         ) : (
           <FlatList
+            ref={listRef}
             data={wantToWatch}
             keyExtractor={(item) => `${item.mediaType}-${item.id}`}
             numColumns={3}
@@ -489,6 +496,7 @@ export default function MoviesScreen() {
         </View>
       ) : (
         <FlatList
+          ref={listRef}
           data={upcoming}
           keyExtractor={(item) => `${item.mediaType}-${item.id}`}
           numColumns={3}

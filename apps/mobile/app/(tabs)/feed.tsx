@@ -21,7 +21,7 @@ import { fetchPollDataFor, type PollData } from "@/lib/social/polls";
 import { supabase, getCurrentAuthUser } from "@/lib/supabase";
 import { colors, spacing, radius, elevation, fontSize } from "@/lib/theme";
 import { useTabBarClearance } from "@/lib/useTabBarClearance";
-import { useDockVisibility } from "@/lib/useDockVisibility";
+import { useDockVisibility, useDockScrollToTop } from "@/lib/useDockVisibility";
 import { useTranslation } from "@/lib/i18n/LocaleProvider";
 
 /**
@@ -138,6 +138,12 @@ export default function FeedScreen() {
    * SEM `onScroll`/tracking de posição — fora do escopo desta mudança.
    */
   const listRef = useRef<FlatList<FeedEntry>>(null);
+  // NOVO (2026-12-01) — tocar em "Feed" no dock com a aba já ativa rola pro topo. Os estados erro/carregando/vazio usam ScrollView (`scrollRef`), a lista normal usa `listRef`; só um existe por vez.
+  const scrollRef = useRef<ScrollView>(null);
+  useDockScrollToTop("feed", () => {
+    listRef.current?.scrollToOffset({ offset: 0, animated: true });
+    scrollRef.current?.scrollTo({ y: 0, animated: true });
+  });
 
   const postIds = (entries ?? []).filter((e): e is Extract<FeedEntry, { kind: "post" }> => e.kind === "post").map((e) => e.post.id);
   const postIdsKey = postIds.join(",");
@@ -533,6 +539,7 @@ export default function FeedScreen() {
 
         {isError ? (
           <ScrollView
+            ref={scrollRef}
             onScroll={reportDockScroll}
             scrollEventThrottle={16}
             contentContainerStyle={[styles.content, reservedTopStyle, { paddingBottom: tabBarClearance }]}
@@ -542,6 +549,7 @@ export default function FeedScreen() {
           </ScrollView>
         ) : isLoading ? (
           <ScrollView
+            ref={scrollRef}
             onScroll={reportDockScroll}
             scrollEventThrottle={16}
             contentContainerStyle={[styles.content, reservedTopStyle, { paddingBottom: tabBarClearance }]}
@@ -566,6 +574,7 @@ export default function FeedScreen() {
           // no cabeçalho do módulo "Seus amigos estão assistindo", ver
           // `FeedFriendsWatchingModule.tsx`).
           <ScrollView
+            ref={scrollRef}
             onScroll={reportDockScroll}
             scrollEventThrottle={16}
             contentContainerStyle={[styles.content, reservedTopStyle, { paddingBottom: tabBarClearance }]}

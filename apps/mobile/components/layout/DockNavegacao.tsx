@@ -276,7 +276,7 @@ export function DockNavegacao({ alvoDaTela }: { alvoDaTela: RefObject<View | nul
   const { session } = useAuth();
   const userId = session?.user?.id;
   // NOVO (a pedido, 2026-10-16 — "em todas as telas adiciona a barra de navegações o esconder ao rolar") — ver `lib/useDockVisibility.tsx`.
-  const { dockOpacity, dockTranslateY, dockHidden } = useDockVisibility();
+  const { dockOpacity, dockTranslateY, dockHidden, scrollTabToTop } = useDockVisibility();
   /*
    * CORREÇÃO DE CAUSA RAIZ (2026-09-17, typecheck real — "Tuple type
    * '[string]' of length '1' has no element at index '1'" em
@@ -523,7 +523,22 @@ export function DockNavegacao({ alvoDaTela }: { alvoDaTela: RefObject<View | nul
              * com o navegador errado focado.
              */
             function handlePress() {
-              if (focused) return;
+              if (focused) {
+                /*
+                 * NOVO (a pedido, 2026-12-01) — tocar na aba que já está
+                 * ativa: (1) se estiver numa tela interna da aba (hoje só
+                 * `series/continue-assistindo`, dentro da Stack de séries),
+                 * volta pra raiz da aba; (2) se já está na raiz, rola a
+                 * lista visível pro topo (registrada por `useDockScrollToTop`).
+                 */
+                const naRaizDaAba = segmentos.length <= 2 || (segmentos.length === 3 && segmentos[2] === "index");
+                if (!naRaizDaAba) {
+                  router.navigate(ROUTE_HREF[nome]);
+                  return;
+                }
+                scrollTabToTop(nome);
+                return;
+              }
               if (segmentos[0] !== "(tabs)" && router.canDismiss()) {
                 router.dismissAll();
               }

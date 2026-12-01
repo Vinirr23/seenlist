@@ -13,7 +13,7 @@ import { readNextEpisodesCache, saveNextEpisodesResult } from "@/lib/nextEpisode
 import { coversAllIds, pendingMapFromCache } from "@/lib/nextEpisodesCacheCore";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { useTabBarClearance } from "@/lib/useTabBarClearance";
-import { useDockVisibility } from "@/lib/useDockVisibility";
+import { useDockVisibility, useDockScrollToTop } from "@/lib/useDockVisibility";
 import { Screen, Text, GlassTargetProvider, AmbientGlow } from "@/components/ui";
 import { PosterGrid } from "@/components/media/PosterGrid";
 import { SectionTitle } from "@/components/media/SectionTitle";
@@ -98,6 +98,12 @@ export default function SeriesHomeScreen() {
   // aqui (diferente de `movies.tsx`, que desmonta/remonta a lista).
   const { reportDockScroll } = useDockVisibility();
   const [tab, setTab] = useState<HomeTab>("minha-lista");
+  // NOVO (2026-12-01) — tocar em "Séries" no dock com a aba já ativa rola a sub-aba VISÍVEL pro topo (as duas ScrollViews ficam montadas, a inativa em `display: none`).
+  const minhaListaScrollRef = useRef<ScrollView>(null);
+  const emBreveScrollRef = useRef<ScrollView>(null);
+  useDockScrollToTop("series", () => {
+    (tab === "minha-lista" ? minhaListaScrollRef : emBreveScrollRef).current?.scrollTo({ y: 0, animated: true });
+  });
   /**
    * CORREÇÃO DE RAIZ (2026-09-17, reportado — "mudar de tabs ainda
    * trava", igual ao mesmo bug já corrigido em `series/[id].tsx`
@@ -806,6 +812,7 @@ export default function SeriesHomeScreen() {
 
       {jaMontouMinhaLista && (
         <ScrollView
+          ref={minhaListaScrollRef}
           style={tab === "minha-lista" ? undefined : styles.hidden}
           onScroll={reportDockScroll}
           scrollEventThrottle={16}
@@ -1104,6 +1111,7 @@ export default function SeriesHomeScreen() {
       )}
       {jaMontouEmBreve && (
         <ScrollView
+          ref={emBreveScrollRef}
           style={tab === "minha-lista" ? styles.hidden : undefined}
           onScroll={reportDockScroll}
           scrollEventThrottle={16}
