@@ -318,6 +318,33 @@ function parseOptions(body: Record<string, unknown>, trusted: boolean): RunOptio
   };
 }
 
+/**
+ * Quem chamou é a chave de SERVIÇO? Duas formas aceitas:
+ *  1. cabeçalho idêntico à variável `SUPABASE_SERVICE_ROLE_KEY`;
+ *  2. token JWT com `role = service_role` no payload.
+ * A forma 2 existe porque a comparação exata falhou na prática (2026-12-01:
+ * a chamada com a chave de serviço caiu no modo normal e ignorou
+ * `dryRun`/`sync`), e a causa exata da diferença com a variável de ambiente
+ * não foi confirmada. Ler o `role` sem checar a assinatura aqui é seguro
+ * SÓ porque o gateway do Supabase já valida a assinatura antes de chegar
+ * na função (`verify_jwt` ligado — padrão do deploy; esta função NÃO usa
+ * `--no-verify-jwt`). Se algum dia isso mudar, esta checagem deixa de ser
+ * confiável e precisa ser revista.
+ */
+function isServiceRoleRequest(request: Request): boolean {
+  const header = request.headers.get("Authorization") ?? "";
+  if (header === `Bearer ${SERVICE_ROLE_KEY}`) return true;
+  const token = header.startsWith("Bearer ") ? header.slice(7) : "";
+  const payload = token.split(".")[1];
+  if (!payload) return false;
+  try {
+    const json = atob(payload.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(payload.length / 4) * 4, "="));
+    return (JSON.parse(json) as { role?: string }).role === "service_role";
+  } catch {
+    return false;
+  }
+}
+
 Deno.serve(async (request) => {
   let body: Record<string, unknown> = {};
   try {
@@ -325,7 +352,7 @@ Deno.serve(async (request) => {
   } catch {
     // sem corpo (é o caso do cron) — segue com os padrões
   }
-  const trusted = request.headers.get("Authorization") === `Bearer ${SERVICE_ROLE_KEY}`;
+  const trusted = isServiceRoleRequest(request);
   const options = parseOptions(body, trusted);
 
   if (trusted && body.sync === true) {
