@@ -73,6 +73,12 @@ function getNotificationMessage(n: AppNotification, t: (key: string, vars?: Reco
       return t("notifications.listCoownerRemoved", { name, listName: n.listName ?? "" });
     case "list_coowner_left":
       return t("notifications.listCoownerLeft", { name, listName: n.listName ?? "" });
+    // ESTREIA NO CINEMA (2026-12-01) — `daysUntil`: 7 (ou outro > 1) / 1 / 0.
+    case "movie_release":
+      if (n.daysUntil === 0) return t("notifications.movieReleaseToday", { title });
+      if (n.daysUntil === 1) return t("notifications.movieReleaseTomorrow", { title });
+      if (n.daysUntil != null && n.daysUntil > 1) return t("notifications.movieReleaseDays", { title, days: n.daysUntil });
+      return t("notifications.movieReleaseGeneric", { title });
   }
 }
 

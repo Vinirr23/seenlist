@@ -42,7 +42,12 @@ export type NotificationType =
   | "list_coowner_accepted"
   | "list_coowner_declined"
   | "list_coowner_removed"
-  | "list_coowner_left";
+  | "list_coowner_left"
+  // ESTREIA NO CINEMA (2026-12-01) — "Faltam 7 dias / amanhã / hoje".
+  // Criada pela Edge Function `check-movie-releases` (payload:
+  // `{ title, daysUntil }`, `target_media_type = 'movie'`). Linka direto
+  // pro filme pela rota genérica de mídia (`getNotificationRoute`).
+  | "movie_release";
 
 export interface AppNotification {
   id: string;
@@ -84,6 +89,8 @@ export interface AppNotification {
    * guardava `listName`.
    */
   responded: "accepted" | "declined" | null;
+  /** Só preenchido pra `type === "movie_release"` (`payload.daysUntil`: 7, 1 ou 0). */
+  daysUntil: number | null;
   readAt: string | null;
   createdAt: string;
 }
@@ -147,7 +154,13 @@ export async function fetchNotifications(language = "pt-BR"): Promise<AppNotific
         : row.target_media_type === "series"
           ? summaries.series[row.target_media_id ?? -1]
           : undefined;
-    const payload = row.payload as { message?: string; listName?: string; responded?: "accepted" | "declined" } | null;
+    const payload = row.payload as {
+      message?: string;
+      listName?: string;
+      responded?: "accepted" | "declined";
+      title?: string;
+      daysUntil?: number;
+    } | null;
 
     return {
       id: row.id,
@@ -165,11 +178,13 @@ export async function fetchNotifications(language = "pt-BR"): Promise<AppNotific
       targetId: row.target_id ?? null,
       mediaType: (row.target_media_type as "movie" | "series" | null) ?? null,
       mediaId: row.target_media_id ?? null,
-      mediaTitle: summary?.title ?? null,
+      // `movie_release` guarda o título no payload — rede de segurança se o resumo do TMDB falhar.
+      mediaTitle: summary?.title ?? (row.type === "movie_release" ? (payload?.title ?? null) : null),
       mediaPosterPath: summary?.posterPath ?? null,
       message: payload?.message ?? null,
       listName: payload?.listName ?? null,
       responded: payload?.responded ?? null,
+      daysUntil: typeof payload?.daysUntil === "number" ? payload.daysUntil : null,
       readAt: row.read_at,
       createdAt: row.created_at,
     };

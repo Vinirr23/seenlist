@@ -27,6 +27,7 @@ export default function NotificationSettingsScreen() {
   const ITEMS: { field: keyof NotificationPreferences; label: string }[] = [
     { field: "episodeNew", label: t("settings.notifEpisodeNew") },
     { field: "seasonPremiere", label: t("settings.notifSeasonPremiere") },
+    { field: "movieRelease", label: t("settings.notifMovieRelease") },
     { field: "commentReply", label: t("settings.notifCommentReply") },
     { field: "commentLike", label: t("settings.notifCommentLike") },
     { field: "reviewLike", label: t("settings.notifReviewLike") },

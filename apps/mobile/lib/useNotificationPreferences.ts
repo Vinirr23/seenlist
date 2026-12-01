@@ -8,6 +8,7 @@ import {
 const DEFAULTS: NotificationPreferences = {
   episodeNew: true,
   seasonPremiere: true,
+  movieRelease: true,
   commentReply: true,
   commentLike: true,
   reviewLike: true,
