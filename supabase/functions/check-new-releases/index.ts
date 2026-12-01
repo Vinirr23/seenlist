@@ -18,6 +18,7 @@
 // notificação.
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { syncSeriesLifecycle } from "../_shared/seriesLifecycle.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -32,6 +33,9 @@ const WIDE_PRE_FILTER_DAYS = RECENT_WINDOW_DAYS + 2;
 interface TmdbSeriesResponse {
   id: number;
   name: string;
+  /** SÉRIE RENOVADA/CANCELADA (2026-12-01) — já vêm na MESMA resposta de `/tv/{id}`; usados só por `syncSeriesLifecycle`. */
+  status?: string | null;
+  number_of_seasons?: number | null;
   last_episode_to_air: {
     season_number: number;
     episode_number: number;
@@ -537,6 +541,22 @@ async function checkNewReleases(): Promise<void> {
 
     if (isSeasonPremiere) seasonNotifications += count ?? 0;
     else episodeNotifications += count ?? 0;
+  }
+
+  /*
+   * SÉRIE RENOVADA / CANCELADA (2026-12-01) — depois do laço de episódios
+   * de propósito: se der erro ou demorar, o aviso de episódio novo (o que
+   * importa) já foi gravado. Usa os dados do TMDB que JÁ foram buscados
+   * acima (zero chamada nova). Qualquer falha aqui só vai pro log.
+   */
+  try {
+    const lifecycleInput = new Map(
+      [...tmdbDataBySeriesId].map(([id, data]) => [id, { name: data.name, status: data.status ?? null, number_of_seasons: data.number_of_seasons ?? null }])
+    );
+    const lifecycle = await syncSeriesLifecycle(supabase, lifecycleInput, ACTIVE_STATUSES);
+    console.log(`[check-new-releases] ciclo de vida das séries — ${JSON.stringify(lifecycle)}`);
+  } catch (error) {
+    console.error("[check-new-releases] Falha no ciclo de vida das séries (renovada/cancelada) — episódios não foram afetados", error);
   }
 
   // A PEDIDO — resumo vai pro log (console), não mais no corpo da

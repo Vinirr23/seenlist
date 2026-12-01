@@ -275,6 +275,27 @@ function buildMessage(
       return { title: `🎬 ${movieTitle}`, body, deepLink: `/movies/${n.target_media_id}` };
     }
     /*
+     * NOVO (2026-12-01) — série cancelada / renovada. Inseridas por
+     * `syncSeriesLifecycle` (dentro de `check-new-releases`). Renovada =
+     * o TMDB passou a listar uma temporada a mais (`payload.seasonNumber`);
+     * cancelada = status `Canceled`. TEXTOS PROPOSTOS — aguardam aprovação.
+     */
+    case "series_renewed": {
+      if (!n.target_media_id) return null;
+      const seriesTitle = typeof n.payload?.title === "string" && n.payload.title ? n.payload.title : "Série da sua lista";
+      const seasonNumber = typeof n.payload?.seasonNumber === "number" ? n.payload.seasonNumber : null;
+      return {
+        title: `🔄 ${seriesTitle}`,
+        body: seasonNumber ? `Ganhou uma nova temporada (temporada ${seasonNumber})` : "Ganhou uma nova temporada",
+        deepLink: `/series/${n.target_media_id}`,
+      };
+    }
+    case "series_canceled": {
+      if (!n.target_media_id) return null;
+      const seriesTitle = typeof n.payload?.title === "string" && n.payload.title ? n.payload.title : "Série da sua lista";
+      return { title: `🛑 ${seriesTitle}`, body: "Foi cancelada", deepLink: `/series/${n.target_media_id}` };
+    }
+    /*
      * NOVO (2026-10-07) — "Novidades": notificação de lançamento,
      * reutilizável pra qualquer anúncio futuro (ver migration
      * `20261007030000_whats_new.sql`). Texto fixo, sem ator/mídia —
