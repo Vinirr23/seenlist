@@ -18,6 +18,7 @@ import { CommentCount } from "./CommentCount";
 import { PostCommentsSection } from "./PostCommentsSection";
 import { AdaptiveImage } from "@/components/media/AdaptiveImage";
 import { PollBlock } from "./PollBlock";
+import { ChristmasLights } from "@/components/christmas/ChristmasLights";
 import type { PollData } from "@/lib/social/polls";
 import { useTranslation } from "@/lib/i18n/LocaleProvider";
 import { useNow } from "@/lib/useNow";
@@ -207,6 +208,8 @@ function PostCardComponent({ post, detail = false, onDeleted, likeInfo, commentC
         * removido), só não é mais usado aqui.
         */}
       <View style={styles.card}>
+      {/* NATAL 2026 — pisca-pisca no topo do post (só na temporada). */}
+      <ChristmasLights top={0} />
       <View style={styles.headerRow}>
         <Pressable
           style={styles.header}

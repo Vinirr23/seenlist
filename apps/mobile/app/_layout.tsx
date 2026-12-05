@@ -18,6 +18,8 @@ import {
 import { AuthProvider } from "@/lib/auth/AuthProvider";
 import { LocaleProvider } from "@/lib/i18n/LocaleProvider";
 import { DockVisibilityProvider } from "@/lib/useDockVisibility";
+import { ChristmasProvider } from "@/components/christmas/ChristmasProvider";
+import { ChristmasSnow } from "@/components/christmas/ChristmasSnow";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { OfflineBanner } from "@/components/layout/OfflineBanner";
 import { DockNavegacao } from "@/components/layout/DockNavegacao";
@@ -338,12 +340,26 @@ export default function RootLayout() {
                   * filho do outro, daí o Context em vez de prop direta.
                   * Ver `lib/useDockVisibility.tsx` pro resto.
                   */}
+                {/*
+                  * NATAL 2026 (a pedido, 2026-12-05) — decoração sazonal
+                  * (1/dez → 6/jan, data local; ver `lib/season.ts`).
+                  * `ChristmasProvider` fica por fora pra neve E luzes
+                  * (que moram dentro das telas) lerem o mesmo estado e o
+                  * mesmo driver de animação. Pra remover depois da
+                  * temporada: apagar `components/christmas/`, estas 3
+                  * linhas, as `<ChristmasLights />` das telas e os PNGs
+                  * `assets/images/snow-*.png`.
+                  */}
+                <ChristmasProvider>
                 <DockVisibilityProvider>
                   <BlurTargetView ref={alvoDaTela} style={styles.conteudo}>
                     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }} />
                   </BlurTargetView>
+                  {/* Neve: IRMÃ do alvo de desfoque (fora dele) e ANTES da barra, então a barra fica por cima dos flocos. */}
+                  <ChristmasSnow />
                   <ChromeDeNavegacao alvoDaTela={alvoDaTela} />
                 </DockVisibilityProvider>
+                </ChristmasProvider>
                 {/*
                   * NOVO (2026-10-07) — "Novidades" (modal comemorativo,
                   * opção A do mockup aprovado). Mesmo nível de

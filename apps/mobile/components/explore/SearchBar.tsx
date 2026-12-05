@@ -4,6 +4,7 @@ import { Feather } from "@expo/vector-icons";
 import { useDebouncedValue } from "@seenlist/hooks";
 import { addSearchHistoryTerm, readSearchHistory, removeSearchHistoryTerm } from "@/lib/search";
 import { Text, Glass } from "@/components/ui";
+import { ChristmasLights } from "@/components/christmas/ChristmasLights";
 import { useTranslation } from "@/lib/i18n/LocaleProvider";
 import { colors, radius, spacing, fontSize } from "@/lib/theme";
 
@@ -81,6 +82,8 @@ export function SearchBar({ onDebouncedChange }: { onDebouncedChange: (value: st
           </Pressable>
         )}
       </Glass>
+      {/* NATAL 2026 — pisca-pisca no topo da caixa de busca (só na temporada). */}
+      <ChristmasLights />
 
       {showHistory && (
         <Glass style={styles.historyBox}>

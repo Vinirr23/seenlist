@@ -8,6 +8,7 @@ import { useProfileStats } from "@/lib/useProfileStats";
 import { formatWatchDuration } from "@/lib/profileStats";
 import { Text, Skeleton, Glass, GelSurface, CountingNumber } from "@/components/ui";
 import { PageError } from "../media/PageError";
+import { ChristmasLights } from "@/components/christmas/ChristmasLights";
 import { useTranslation } from "@/lib/i18n/LocaleProvider";
 import { INTL_LOCALES } from "@/lib/i18n/translations";
 import { colors, radius, spacing, fontSize } from "@/lib/theme";
@@ -189,6 +190,8 @@ export const StatisticsCard = memo(function StatisticsCard() {
    */
   return (
     <Glass style={styles.card}>
+      {/* NATAL 2026 — pisca-pisca no topo do card (só na temporada). */}
+      <ChristmasLights top={0} />
       {/*
         * CORREÇÃO (a pedido, 2026-09-02 — comparação lado a lado com
         * print real do web, "não está igual") — `StatisticsCard.tsx`

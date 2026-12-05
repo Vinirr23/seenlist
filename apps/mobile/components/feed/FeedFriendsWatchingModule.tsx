@@ -6,6 +6,7 @@ import type { FriendsWatchingItem } from "@/lib/trending";
 import { tmdbImageUrl } from "@/lib/library";
 import { Text, PressableScale } from "@/components/ui";
 import { Avatar } from "@/components/common/Avatar";
+import { ChristmasLights } from "@/components/christmas/ChristmasLights";
 import { useTranslation } from "@/lib/i18n/LocaleProvider";
 import { colors, radius, spacing, fontSize } from "@/lib/theme";
 
@@ -65,6 +66,8 @@ export function FeedFriendsWatchingModule({ items }: { items: FriendsWatchingIte
 
   return (
     <View style={styles.card}>
+      {/* NATAL 2026 — pisca-pisca no topo do módulo (só na temporada). */}
+      <ChristmasLights top={0} />
       <View style={styles.titleRow}>
         <Feather name="users" size={13} color={colors.primary} />
         <Text style={styles.title}>{t("feed.friendsWatchingTitle")}</Text>

@@ -1,5 +1,6 @@
 import { View, StyleSheet } from "react-native";
 import { SlidingTabs } from "@/components/ui";
+import { ChristmasLights } from "@/components/christmas/ChristmasLights";
 import { useTranslation } from "@/lib/i18n/LocaleProvider";
 import { spacing } from "@/lib/theme";
 
@@ -39,6 +40,8 @@ export function HomeTabs({ active, onChange }: { active: HomeTab; onChange: (tab
           { value: "em-breve", label: t("seriesHome.tab.upcoming") },
         ]}
       />
+      {/* NATAL 2026 — pisca-pisca no topo da trilha (só na temporada). `inset` = padding lateral do wrapper (16) + 14. */}
+      <ChristmasLights inset={spacing.md + 14} />
     </View>
   );
 }
