@@ -69,6 +69,13 @@ export function SeriesQuickActionsSheet({
   const [addedListId, setAddedListId] = useState<string | null>(null);
   const [showRecommend, setShowRecommend] = useState(false);
   const statusActions = getSeriesMenuStatusActions({ status: currentStatus, watchedCount, hasAiredEpisode });
+  /*
+   * "Remover série" apaga as linhas de `watched_episodes` e de `series_status` (ver `removeSeriesFromLibrary`).
+   * Em série que o usuário nunca adicionou (sem status gravado e sem nenhum episódio marcado) não há nada pra apagar,
+   * então a ação não aparece — por exemplo, ao abrir uma série de "Destaques" que não está na biblioteca.
+   * `watchedCount > 0` cobre a série derivada "Assistindo" (sem linha em `series_status`, mas com episódios marcados).
+   */
+  const canRemove = currentStatus !== null || watchedCount > 0;
 
   async function handleShare() {
     try {
@@ -227,7 +234,9 @@ export function SeriesQuickActionsSheet({
               {statusActions.includes("stopWatching") && (
                 <ActionRow icon="pause-circle" label={t("series.stopWatching")} onPress={() => onSetStatus("paused")} />
               )}
-              <ActionRow icon="trash-2" label={t("series.removeSeries")} danger onPress={() => setConfirmingRemove(true)} />
+              {canRemove && (
+                <ActionRow icon="trash-2" label={t("series.removeSeries")} danger onPress={() => setConfirmingRemove(true)} />
+              )}
               <ActionRow icon="share-2" label={t("social.share")} onPress={handleShare} />
 
               <Pressable style={styles.cancelButton} onPress={onClose}>

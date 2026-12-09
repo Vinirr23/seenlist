@@ -3,7 +3,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase, getCurrentAuthUser } from "@/lib/supabase";
 import { todayLocalKey } from "@/lib/localDate";
 import { notifyWatchedAction } from "@/lib/reviewPrompt";
-import { invokeEdge } from "@/lib/edgeFunctions";
+import { invokeEdge, type EdgeLane } from "@/lib/edgeFunctions";
 import { fetchWatchedEpisodeStats } from "@/lib/library";
 import {
   buildRecalcSignature,
@@ -667,7 +667,14 @@ const EPISODES_EXPORT_RETRY_DELAYS_MS = [1500]; // MIGRAÇÃO SEM VERCEL: era [8
  */
 async function fetchSeriesEpisodesAtExportWithRetry(
   seriesIds: number[],
-  language: string
+  language: string,
+  /**
+   * 2026-12-08 — faixa de rede da busca. "bulk" (padrão, o que todos os caminhos em lote usam): no máximo 3
+   * simultâneas, FILA sem prioridade. "interactive": sem fila — usada só pelo recálculo disparado por uma
+   * marcação do usuário (`recalculateSeriesCategoryAfterEpisodeChange`), que NÃO pode esperar atrás do
+   * recálculo em lote/pré-buscas de fundo (medido: 28 s e 48 s parado na fila `bulk` ao marcar episódio).
+   */
+  lane: EdgeLane = "bulk"
 ): Promise<Map<number, { seasonNumber: number; episodeNumber: number; name: string; airDate: string | null; episodeId: number }[]>> {
   const result = new Map<number, { seasonNumber: number; episodeNumber: number; name: string; airDate: string | null; episodeId: number }[]>();
   let pending = seriesIds;
@@ -690,7 +697,7 @@ async function fetchSeriesEpisodesAtExportWithRetry(
       failedIds?: number[];
     }>("series-data", {
       body: { operation: "episodes-at-export", seriesIds: pending, language },
-      lane: "bulk",
+      lane,
       timeoutMs: 30_000,
     });
     if (error || !data) {
@@ -1235,11 +1242,11 @@ export async function recalculateUpToDateSeriesCategories(): Promise<RecalcOutco
 }
 
 
-export async function recalculateSeriesCategoryAfterEpisodeChange(seriesId: number): Promise<void> {
+export async function recalculateSeriesCategoryAfterEpisodeChange(seriesId: number): Promise<boolean> {
   const {
     data: { user },
   } = await getCurrentAuthUser();
-  if (!user) return;
+  if (!user) return false;
 
   const { data: statusRow, error: statusError } = await supabase
     .from("series_status")
@@ -1247,7 +1254,7 @@ export async function recalculateSeriesCategoryAfterEpisodeChange(seriesId: numb
     .eq("user_id", user.id)
     .eq("series_id", seriesId)
     .maybeSingle();
-  if (statusError) return;
+  if (statusError) return false;
 
   const currentStatus = statusRow?.status ?? "watching";
   /*
@@ -1264,7 +1271,7 @@ export async function recalculateSeriesCategoryAfterEpisodeChange(seriesId: numb
     currentStatus === "paused" ||
     currentStatus === "completed";
 
-  if (!eligible) return;
+  if (!eligible) return false;
 
   // CORREÇÃO (Bleach, 2026-08-25) — antes, a busca de episódios
   // assistidos era só um `{ count }` (agregado) e vivia FORA do
@@ -1293,7 +1300,7 @@ export async function recalculateSeriesCategoryAfterEpisodeChange(seriesId: numb
       // cru aqui, que tratava "a busca falhou" e "série sem episódio
       // nenhum" como a MESMA coisa. Agora tenta de novo sozinho quando
       // a rota sinaliza falha de verdade (`failedIds`).
-      fetchSeriesEpisodesAtExportWithRetry([seriesId], "pt-BR"),
+      fetchSeriesEpisodesAtExportWithRetry([seriesId], "pt-BR", "interactive"),
       // MIGRAÇÃO SEM VERCEL (2026-11-19) — Edge Function `library-summaries`, mesmo contrato de saída.
       invokeEdge<{ series: { id: number; ended: boolean }[] }>("library-summaries", {
         body: { movieIds: [], seriesIds: [seriesId] },
@@ -1308,11 +1315,11 @@ export async function recalculateSeriesCategoryAfterEpisodeChange(seriesId: numb
     }
   } catch (error) {
     console.error("[series-category-recalc] Falha ao buscar dados — categoria não recalculada desta vez.", error);
-    return;
+    return false;
   }
 
   if (liveEpisodes.length === 0) {
-    return;
+    return false;
   }
 
   // UNIFICAÇÃO (ver `resolveSeriesCategory`/`shouldWriteSeriesCategory`
@@ -1335,7 +1342,7 @@ export async function recalculateSeriesCategoryAfterEpisodeChange(seriesId: numb
    * quando o usuário marcou/desmarcou episódio NESTA série, de
    * propósito.
    */
-  if (!shouldWriteSeriesCategory(currentStatus, newCategory, { allowWantToWatchPromotion: true })) return;
+  if (!shouldWriteSeriesCategory(currentStatus, newCategory, { allowWantToWatchPromotion: true })) return false;
 
   const { error: updateError } = await supabase
     .from("series_status")
@@ -1352,6 +1359,46 @@ export async function recalculateSeriesCategoryAfterEpisodeChange(seriesId: numb
   if (updateError) {
     console.error("[series-category-recalc] Falha ao atualizar categoria depois de marcar episódio.", updateError);
   }
+  return !updateError;
+}
+
+/**
+ * 2026-12-08 (causa raiz medida: marcar episódio no sheet de pendentes travava 29–48 s e o card da Home só
+ * atualizava ao trocar de aba) — `toggleEpisodeWatched`/`markEpisodesWatched` AGUARDAVAM o recálculo de categoria
+ * antes de devolver, e quem chama (o sheet) só atualizava lista/card depois disso. Esse recálculo busca o
+ * catálogo pela rede; enquanto o recálculo em lote de fundo saturava a faixa `bulk`, ele esperava na fila.
+ *
+ * Sem `onRecalcSettled` (todos os outros chamadores): comportamento de sempre — aguarda o recálculo.
+ * Com `onRecalcSettled`: devolve assim que a GRAVAÇÃO termina e o recálculo segue por trás, em ordem por série
+ * (um por vez — cada um lê o estado já atualizado pelo anterior). Ao terminar chama `onRecalcSettled(mudou)` —
+ * `mudou` = a categoria da série foi regravada (aí quem chama pode rebuscar a biblioteca). Falha do recálculo só
+ * é logada (já era assim: o recálculo nunca derrubava a marcação).
+ */
+const deferredRecalcChain = new Map<number, Promise<unknown>>();
+
+async function recalcAfterEpisodeChange(seriesId: number, onRecalcSettled?: (categoryChanged: boolean) => void): Promise<void> {
+  if (!onRecalcSettled) {
+    await recalculateSeriesCategoryAfterEpisodeChange(seriesId);
+    return;
+  }
+  const previous = deferredRecalcChain.get(seriesId) ?? Promise.resolve();
+  const run = previous.then(() => recalculateSeriesCategoryAfterEpisodeChange(seriesId));
+  const tail = run.then(
+    (categoryChanged) => {
+      try {
+        onRecalcSettled(categoryChanged);
+      } catch (error) {
+        console.error("[series-category-recalc] Falha ao avisar o fim do recálculo adiado.", error);
+      }
+    },
+    (error) => {
+      console.error("[series-category-recalc] Falha no recálculo adiado depois de marcar episódio.", error);
+    }
+  );
+  deferredRecalcChain.set(seriesId, tail);
+  void tail.then(() => {
+    if (deferredRecalcChain.get(seriesId) === tail) deferredRecalcChain.delete(seriesId);
+  });
 }
 
 /**
@@ -1372,7 +1419,9 @@ export async function toggleEpisodeWatched(
   seasonNumber: number,
   episodeNumber: number,
   currentlyWatched: boolean,
-  episodeId?: number
+  episodeId?: number,
+  /** Ver `recalcAfterEpisodeChange`: com `onRecalcSettled`, não espera o recálculo de categoria terminar. */
+  options?: { onRecalcSettled?: (categoryChanged: boolean) => void }
 ): Promise<void> {
   const {
     data: { user },
@@ -1399,7 +1448,7 @@ export async function toggleEpisodeWatched(
     void notifyWatchedAction();
   }
 
-  await recalculateSeriesCategoryAfterEpisodeChange(seriesId);
+  await recalcAfterEpisodeChange(seriesId, options?.onRecalcSettled);
 }
 
 /**
@@ -1412,7 +1461,9 @@ export async function toggleEpisodeWatched(
  */
 export async function markEpisodesWatched(
   seriesId: number,
-  episodes: { seasonNumber: number; episodeNumber: number; episodeId?: number }[]
+  episodes: { seasonNumber: number; episodeNumber: number; episodeId?: number }[],
+  /** Ver `recalcAfterEpisodeChange`: com `onRecalcSettled`, não espera o recálculo de categoria terminar. */
+  options?: { onRecalcSettled?: (categoryChanged: boolean) => void }
 ): Promise<void> {
   if (episodes.length === 0) return;
   const {
@@ -1440,7 +1491,7 @@ export async function markEpisodesWatched(
   // uma métrica que precisa ser exata.
   void notifyWatchedAction(episodes.length);
 
-  await recalculateSeriesCategoryAfterEpisodeChange(seriesId);
+  await recalcAfterEpisodeChange(seriesId, options?.onRecalcSettled);
 }
 
 /** Idêntico a useUnmarkSeasonWatched do web — um DELETE só (por series_id + season_number), não um por episódio. */

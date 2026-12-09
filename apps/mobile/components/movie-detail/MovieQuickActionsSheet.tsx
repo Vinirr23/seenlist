@@ -16,6 +16,11 @@ export interface MovieQuickActionsSheetProps {
   movieTitle: string;
   isFavorite: boolean;
   onToggleFavorite: () => void;
+  /**
+   * Se o filme está na biblioteca do usuário (tem `movie_status` gravado). "Remover filme" apaga essa linha
+   * (ver `removeMovieFromLibrary`); sem ela não há nada pra apagar, então a ação não aparece.
+   */
+  canRemove: boolean;
   onRemoved: () => void;
   onClose: () => void;
 }
@@ -65,6 +70,7 @@ export function MovieQuickActionsSheet({
   movieTitle,
   isFavorite,
   onToggleFavorite,
+  canRemove,
   onRemoved,
   onClose,
 }: MovieQuickActionsSheetProps) {
@@ -214,7 +220,9 @@ export function MovieQuickActionsSheet({
                 <Text style={styles.actionLabel}>{t("movie.addToList")}</Text>
               </Pressable>
               <ActionRow icon="send" label={t("social.recommendToSomeone")} onPress={() => setShowRecommend(true)} />
-              <ActionRow icon="trash-2" label={t("movie.removeMovie")} danger onPress={() => setConfirmingRemove(true)} />
+              {canRemove && (
+                <ActionRow icon="trash-2" label={t("movie.removeMovie")} danger onPress={() => setConfirmingRemove(true)} />
+              )}
               <ActionRow icon="share-2" label={t("social.share")} onPress={handleShare} />
 
               <Pressable style={styles.cancelButton} onPress={onClose}>

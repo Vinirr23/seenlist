@@ -123,14 +123,29 @@ export function PendingEpisodesSheet({ seriesId, seriesTitle, onMarkedWatched, o
     if (markingKey) return; // uma marcação por vez — evita duas escritas concorrentes pro mesmo episódio.
     hapticTick();
     setMarkingKey(key);
+    /**
+     * CAUSA RAIZ CORRIGIDA (2026-12-08 — medido no aparelho: "gravou+recalculou" 29–48 s, card da Home só atualizava
+     * ao trocar de aba) — antes esta tela aguardava `toggleEpisodeWatched`/`markEpisodesWatched` INTEIROS, que depois
+     * da gravação (~250 ms) ainda aguardavam o recálculo de categoria da série. Esse recálculo busca o catálogo pela
+     * rede e, quando o recálculo em lote de fundo saturava a faixa `bulk`, esperava na fila — travando o spinner,
+     * a lista e o refresh do card. Agora a marcação só espera a GRAVAÇÃO; o recálculo segue por trás e, se ele de
+     * fato mudar a categoria da série, pede mais um refresh (o do toque, logo abaixo, já atualiza lista e card).
+     */
+    const recalcOptions = {
+      onRecalcSettled: (categoryChanged: boolean) => {
+        if (!categoryChanged) return;
+        onMarkedWatched().catch((error) => console.error("[PendingEpisodesSheet] Falha ao atualizar card depois do recálculo", error));
+      },
+    };
     try {
       if (earlier.length > 0) {
         await markEpisodesWatched(
           seriesId,
-          [...earlier, episode].map((ep) => ({ seasonNumber: ep.seasonNumber, episodeNumber: ep.episodeNumber, episodeId: ep.episodeId }))
+          [...earlier, episode].map((ep) => ({ seasonNumber: ep.seasonNumber, episodeNumber: ep.episodeNumber, episodeId: ep.episodeId })),
+          recalcOptions
         );
       } else {
-        await toggleEpisodeWatched(seriesId, episode.seasonNumber, episode.episodeNumber, false, episode.episodeId);
+        await toggleEpisodeWatched(seriesId, episode.seasonNumber, episode.episodeNumber, false, episode.episodeId, recalcOptions);
       }
       if (!mountedRef.current) return;
       const removedKeys = new Set([key, ...earlier.map((ep) => `${ep.seasonNumber}-${ep.episodeNumber}`)]);

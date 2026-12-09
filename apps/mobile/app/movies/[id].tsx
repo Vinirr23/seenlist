@@ -546,6 +546,7 @@ export default function MovieDetailScreen() {
           movieTitle={movie.title}
           isFavorite={isFavorite}
           onToggleFavorite={toggleFavorite}
+          canRemove={status !== null}
           onRemoved={() => router.back()}
           onClose={() => setShowMoreOptions(false)}
         />
