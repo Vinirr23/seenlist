@@ -6,6 +6,7 @@ import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 import { registerForPushNotifications, removePushToken } from "@/lib/pushNotifications";
 import { markSessionReady } from "@/lib/appReady";
+import { resetTutorialMarks } from "@/lib/tutorialStore";
 import { useTranslation } from "@/lib/i18n/LocaleProvider";
 import "@/lib/auth/authCallbackListener"; // FASE A: registra cedo o listener de links de auth-callback (ver o arquivo)
 
@@ -109,7 +110,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false);
     });
 
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, newSession) => {
+    const { data: listener } = supabase.auth.onAuthStateChange((event, newSession) => {
+      // Tutorial de boas-vindas reaparece a cada login: ao sair, apaga as marcas do aparelho.
+      if (event === "SIGNED_OUT") void resetTutorialMarks();
       setSession(newSession);
     });
 

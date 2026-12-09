@@ -38,6 +38,8 @@ export const ProfileListsPreview = memo(function ProfileListsPreview() {
   const { t, locale } = useTranslation();
   const [lists, setLists] = useState<ListWithPreview[] | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  // O foco do tutorial neste cartão foi REMOVIDO (2026-12-09, pedido do usuário): o cartão fica
+  // abaixo da dobra do Perfil, e ao rolar até ele o foco (fixo na tela) sumia — não funcionava.
 
   useFocusEffect(
     useCallback(() => {
@@ -89,7 +91,7 @@ export const ProfileListsPreview = memo(function ProfileListsPreview() {
         <Pressable onPress={() => router.push("/lists")}>
           <Glass style={styles.emptyCard}>
             <Feather name="plus" size={24} color={colors.muted} />
-            <Text style={styles.emptyText}>Criar sua primeira lista</Text>
+            <Text style={styles.emptyText}>{t("profile.createFirstList")}</Text>
           </Glass>
         </Pressable>
       ) : (

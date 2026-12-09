@@ -15,6 +15,7 @@ import { useRouter } from "expo-router";
 import { Ionicons, Feather } from "@expo/vector-icons";
 import type { LibraryItem } from "@seenlist/types";
 import { useLibraryItems } from "@/lib/useLibraryItems";
+import { useFirstRunTutorial } from "@/lib/firstRunTutorial";
 import { useDiscoverList } from "@/lib/useDiscoverList";
 import { todayLocalKey } from "@/lib/localDate";
 import { Screen, Text, GlassTargetProvider, AmbientGlow, PressableScale } from "@/components/ui";
@@ -99,6 +100,8 @@ export default function MoviesScreen() {
   // NOVO (a pedido, 2026-10-15 — "O que assistir?"). Ver `components/media/WhatToWatchSheet.tsx` pro resto da feature.
   const [whatToWatchOpen, setWhatToWatchOpen] = useState(false);
   const { items, isLoading, isError, refreshing, refetch } = useLibraryItems();
+  // TUTORIAL DE PRIMEIRO ACESSO (2026-12-08, mockup aprovado) — foco no botão "Explorar filmes" do estado vazio.
+  const tutorial = useFirstRunTutorial();
   const { t } = useTranslation();
   /**
    * NOVO (a pedido, 2026-10-17 — "mesmo design das pílulas 'Minha
@@ -460,6 +463,10 @@ export default function MoviesScreen() {
               <>
                 <EmptyLibraryHero
                   title={t("moviesHome.emptyWatchlistTitle")}
+                  spotlight={{
+                    active: tutorial.shouldSpotlight("movies") && items?.length === 0,
+                    onDone: () => tutorial.markSeen("movies"),
+                  }}
                   subtitle={t("moviesHome.emptyWatchlistSubtitle")}
                   actionLabel={t("moviesHome.exploreMovies")}
                   actionHref="/(tabs)/explore"

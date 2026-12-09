@@ -1,7 +1,10 @@
+import { useRef } from "react";
 import { View, Image, Pressable, StyleSheet, type ImageSourcePropType } from "react-native";
 import { useRouter, type Href } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { Text, GelSurface } from "@/components/ui";
+import { EmptyLibrarySceneFx } from "@/components/media/EmptyLibrarySceneFx";
+import { SpotlightHint } from "@/components/tutorial/SpotlightHint";
 import { colors, fontSize, radius, spacing } from "@/lib/theme";
 
 const EMPTY_LIBRARY_SCENE = require("../../assets/images/empty-library-scene.webp") as ImageSourcePropType;
@@ -45,32 +48,62 @@ export function EmptyLibraryHero({
   actionLabel,
   actionHref,
   dividerLabel,
+  spotlight,
 }: {
   title: string;
   subtitle?: string;
   actionLabel: string;
   actionHref: Href;
   dividerLabel?: string;
+  /**
+   * TUTORIAL DE PRIMEIRO ACESSO (2026-12-08, mockup aprovado) — quando `active`, escurece a tela
+   * e deixa só o botão de ação aceso (ver `SpotlightHint`). `onDone` roda quando a pessoa toca
+   * (no botão ou fora) — quem chama grava a marca pra nunca mais mostrar. Só passar no estado
+   * vazio "de verdade", nunca no "tudo em dia".
+   */
+  spotlight?: { active: boolean; onDone: () => void };
 }) {
   const router = useRouter();
+  const buttonRef = useRef<View>(null);
 
   return (
     <View style={styles.wrapper}>
       {/** `-mb-3 aspect-[3/2] w-full max-w-[437px]` — a ilustração "morde" o espaço de baixo. */}
       <View style={styles.illustrationBox}>
         <Image source={EMPTY_LIBRARY_SCENE} style={styles.illustration} resizeMode="contain" />
+        {/** 2026-12-08 — luz, poeira, brilhos e zzz animados por cima da imagem (ver `EmptyLibrarySceneFx.tsx`). */}
+        <EmptyLibrarySceneFx />
       </View>
 
       <Text style={styles.title}>{title}</Text>
       {!!subtitle && <Text style={styles.subtitle}>{subtitle}</Text>}
 
       {/** Mesmo "gel" âmbar calibrado do botão de `EmptyShelf`, só que com as medidas próprias deste botão (`px-[29px] py-[13px] text-[15px]`, ícone 18). */}
-      <Pressable onPress={() => router.push(actionHref)}>
+      <Pressable
+        ref={buttonRef}
+        collapsable={false}
+        onPress={() => {
+          spotlight?.onDone();
+          router.push(actionHref);
+        }}
+      >
         <GelSurface style={styles.action} webCalibrated>
           <Feather name="plus" size={18} color={colors.background} />
           <Text style={styles.actionText}>{actionLabel}</Text>
         </GelSurface>
       </Pressable>
+      {spotlight ? (
+        <SpotlightHint
+          active={spotlight.active}
+          targetRef={buttonRef}
+          borderRadius={radius.full}
+          onPressTarget={() => {
+            spotlight.onDone();
+            router.push(actionHref);
+          }}
+          onDismiss={spotlight.onDone}
+        />
+      ) : null}
 
       {!!dividerLabel && (
         <View style={styles.dividerRow}>

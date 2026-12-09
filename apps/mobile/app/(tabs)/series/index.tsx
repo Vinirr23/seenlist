@@ -12,6 +12,7 @@ import { fetchNextEpisodesToWatchDetailed, type NextEpisodeToWatch } from "@/lib
 import { readNextEpisodesCache, saveNextEpisodesResult } from "@/lib/nextEpisodesCache";
 import { coversAllIds, pendingMapFromCache } from "@/lib/nextEpisodesCacheCore";
 import { useAuth } from "@/lib/auth/AuthProvider";
+import { useFirstRunTutorial } from "@/lib/firstRunTutorial";
 import { useTabBarClearance } from "@/lib/useTabBarClearance";
 import { useDockVisibility, useDockScrollToTop } from "@/lib/useDockVisibility";
 import { Screen, Text, GlassTargetProvider, AmbientGlow } from "@/components/ui";
@@ -156,6 +157,33 @@ export default function SeriesHomeScreen() {
   const { t, locale } = useTranslation();
   const { session } = useAuth();
   const userId = session?.user?.id;
+  /**
+   * TUTORIAL DE PRIMEIRO ACESSO (2026-12-08, mockup A + C aprovado) — a aba Séries é a primeira
+   * tela depois do login, então é aqui que se decide, UMA vez por usuário, se a conta é elegível
+   * (regra atual: qualquer conta, a cada login) e se abre o carrossel (`/tutorial`).
+   * Ver `lib/firstRunTutorial.ts`.
+   */
+  const tutorial = useFirstRunTutorial();
+  const tutorialPushedRef = useRef(false);
+  const { ready: tutorialReady, decided: tutorialDecided, eligible: tutorialEligible, decideEligibility } = tutorial;
+  const carouselSeen = tutorial.seen.carousel;
+  useEffect(() => {
+    if (!tutorialReady) {
+      // Sessão encerrada (marcas apagadas): libera para abrir o carrossel no próximo login.
+      tutorialPushedRef.current = false;
+      return;
+    }
+    if (isLoading || !items) return;
+    if (!tutorialDecided) {
+      // Regra do usuário: qualquer conta, a cada login (não só biblioteca vazia).
+      decideEligibility(true);
+      return;
+    }
+    if (tutorialEligible && !carouselSeen && !tutorialPushedRef.current) {
+      tutorialPushedRef.current = true;
+      router.push("/tutorial");
+    }
+  }, [tutorialReady, tutorialDecided, tutorialEligible, carouselSeen, decideEligibility, isLoading, items, router]);
   /**
    * PORTE DO WEB (2026-09-03, auditoria "implementar tudo que não
    * envolve redesign" — item "empty state") — `MinhaListaSection.tsx`
@@ -877,6 +905,10 @@ export default function SeriesHomeScreen() {
             <>
               <EmptyLibraryHero
                 title={t("seriesHome.emptyLibraryTitle")}
+                spotlight={{
+                  active: tutorial.shouldSpotlight("series") && items?.length === 0,
+                  onDone: () => tutorial.markSeen("series"),
+                }}
                 subtitle={t("seriesHome.emptyLibrarySubtitle")}
                 actionLabel={t("seriesHome.exploreSeries")}
                 actionHref="/(tabs)/explore"

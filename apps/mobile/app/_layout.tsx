@@ -266,6 +266,7 @@ function ChromeDeNavegacao({ alvoDaTela }: { alvoDaTela: React.RefObject<View | 
     primeiro === undefined ||
     primeiro === "(auth)" ||
     primeiro === "week-review" ||
+    primeiro === "tutorial" ||
     segmentos.includes("season-recap") ||
     (segmentos.includes("achievements") && segmentos.length > 2)
   )
@@ -353,7 +354,10 @@ export default function RootLayout() {
                 <ChristmasProvider>
                 <DockVisibilityProvider>
                   <BlurTargetView ref={alvoDaTela} style={styles.conteudo}>
-                    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }} />
+                    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
+                      {/* Carrossel de boas-vindas (2026-12-08): sem gesto de voltar — sai por "Pular"/"Começar". */}
+                      <Stack.Screen name="tutorial" options={{ gestureEnabled: false, animation: "fade" }} />
+                    </Stack>
                   </BlurTargetView>
                   {/* Neve: IRMÃ do alvo de desfoque (fora dele) e ANTES da barra, então a barra fica por cima dos flocos. */}
                   <ChristmasSnow />
