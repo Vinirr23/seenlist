@@ -768,6 +768,7 @@ export const translations: Record<Locale, Record<string, string>> = {
     "moviesHome.releasesOn": "Estreia em {date}",
     /** A PEDIDO (2026-09-25) — mesmo rename de `seriesHome.continueWatching`, ver comentário lá. */
     "moviesHome.watchlist": "Assistir a seguir",
+    "moviesHome.upcoming": "Aguardando estreia",
     "moviesHome.emptyWatchlist": "Sua lista está vazia.",
     "moviesHome.emptyWatchlistTitle": "Sua lista está esperando por você.",
     "moviesHome.emptyWatchlistSubtitle": "Adicione filmes que você quer assistir.",
@@ -777,6 +778,11 @@ export const translations: Record<Locale, Record<string, string>> = {
     // NOVO (a pedido, 2026-10-15 — "O que assistir?": botão + sheet de sugestão única, Filmes → Minha Lista → Assistir a seguir).
     // CORREÇÃO (2026-10-17, feedback de revisão — "devolve a frase, mas preciso de ideias", mockup aprovado com ícone de embaralhar) — era "O que assistir?"; "Escolhe pra mim" casa melhor com o ícone de embaralhar e com o tom de "deixa que eu decido" do botão.
     "whatToWatch.button": "Escolhe pra mim",
+    "whatToWatch.shufflingTitle": "Embaralhando…",
+    "whatToWatch.shufflingTopRated": "juntando os melhores da sua lista",
+    "whatToWatch.shufflingPopular": "procurando entre os filmes em alta",
+    "whatToWatch.found": "Achei!",
+    "whatToWatch.foundHint": "vire a carta…",
     // CORREÇÃO (2026-10-17, feedback de revisão — "mais curto, transmite escolha rápida") — era "Minha sugestão para hoje".
     "whatToWatch.sheetTitle": "Que tal este?",
     "whatToWatch.watchNow": "Ver filme",
@@ -1700,6 +1706,7 @@ export const translations: Record<Locale, Record<string, string>> = {
     "moviesHome.releasesInDays": "Releases in {days} days",
     "moviesHome.releasesOn": "Releases on {date}",
     "moviesHome.watchlist": "Watch next",
+    "moviesHome.upcoming": "Awaiting release",
     "moviesHome.emptyWatchlist": "Your list is empty.",
     "moviesHome.emptyWatchlistTitle": "Your list is waiting for you.",
     "moviesHome.emptyWatchlistSubtitle": "Add movies you want to watch.",
@@ -1707,6 +1714,11 @@ export const translations: Record<Locale, Record<string, string>> = {
     "moviesHome.emptyUpcoming": "No movies in your 'Watch later' list have a known future release.",
 
     "whatToWatch.button": "Pick for me",
+    "whatToWatch.shufflingTitle": "Shuffling…",
+    "whatToWatch.shufflingTopRated": "gathering the best from your list",
+    "whatToWatch.shufflingPopular": "looking through trending movies",
+    "whatToWatch.found": "Found it!",
+    "whatToWatch.foundHint": "flip the card…",
     "whatToWatch.sheetTitle": "How about this?",
     "whatToWatch.watchNow": "View movie",
     "whatToWatch.anotherSuggestion": "Another suggestion",
@@ -2578,6 +2590,7 @@ export const translations: Record<Locale, Record<string, string>> = {
     "moviesHome.releasesInDays": "Se estrena en {days} días",
     "moviesHome.releasesOn": "Se estrena el {date}",
     "moviesHome.watchlist": "Ver a continuación",
+    "moviesHome.upcoming": "Esperando el estreno",
     "moviesHome.emptyWatchlist": "Tu lista está vacía.",
     "moviesHome.emptyWatchlistTitle": "Tu lista te está esperando.",
     "moviesHome.emptyWatchlistSubtitle": "Agrega películas que quieras ver.",
@@ -2585,6 +2598,11 @@ export const translations: Record<Locale, Record<string, string>> = {
     "moviesHome.emptyUpcoming": "Ninguna película de tu lista 'Ver más tarde' tiene un estreno futuro conocido.",
 
     "whatToWatch.button": "Elige por mí",
+    "whatToWatch.shufflingTitle": "Barajando…",
+    "whatToWatch.shufflingTopRated": "juntando lo mejor de tu lista",
+    "whatToWatch.shufflingPopular": "buscando entre las películas en tendencia",
+    "whatToWatch.found": "¡Lo encontré!",
+    "whatToWatch.foundHint": "da vuelta la carta…",
     "whatToWatch.sheetTitle": "¿Qué tal esta?",
     "whatToWatch.watchNow": "Ver película",
     "whatToWatch.anotherSuggestion": "Otra sugerencia",

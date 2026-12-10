@@ -516,6 +516,14 @@ export default function MoviesScreen() {
           scrollEventThrottle={16}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refetch} tintColor={colors.primary} />}
           contentContainerStyle={[styles.content, { paddingBottom: tabBarClearance }]}
+          // NOVO (a pedido, 2026-12-10) — título "Aguardando estreia", mesmo estilo do "Assistir a seguir" da Minha Lista (sem pílula). Só aparece com filmes; vazio mostra só a mensagem.
+          ListHeaderComponent={
+            upcoming.length > 0 ? (
+              <View style={styles.sectionHeader}>
+                <Text variant="subtitle">{t("moviesHome.upcoming")}</Text>
+              </View>
+            ) : null
+          }
           ListEmptyComponent={<EmptyShelf message={t("moviesHome.emptyUpcoming")} />}
           renderItem={({ item }) => <PosterGridItem item={item} onPress={handlePressItem} cardWidth={cardWidth} />}
         />

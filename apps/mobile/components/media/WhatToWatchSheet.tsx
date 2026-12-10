@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { View, Modal, Pressable, StyleSheet } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { View, Modal, Pressable, StyleSheet, Animated, Easing, AccessibilityInfo, useWindowDimensions } from "react-native";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -11,6 +11,7 @@ import { fetchLibraryStatusesFor, type DiscoverItem } from "@/lib/discover";
 import { useDiscoverList } from "@/lib/useDiscoverList";
 import { Text, Glass } from "@/components/ui";
 import { StarRating } from "@/components/reviews/StarRating";
+import { WhatToWatchShuffle } from "@/components/media/WhatToWatchShuffle";
 import { colors, radius, spacing, scrim, fontSize, elevation } from "@/lib/theme";
 import { useTranslation } from "@/lib/i18n/LocaleProvider";
 
@@ -202,7 +203,58 @@ export function WhatToWatchSheet({ items, onClose }: { items: LibraryItem[]; onC
     return chosen ? { item: fromDiscoverItem(chosen), reason: "popular" } : null;
   }, [topLibraryPool, shownLibraryIds, popularPool, shownPopularIds]);
 
-  const [current, setCurrent] = useState<{ item: SuggestionItem; reason: SuggestionReason } | null>(() => pickNext());
+  const [initialPick] = useState<{ item: SuggestionItem; reason: SuggestionReason } | null>(() => pickNext());
+  const [current, setCurrent] = useState<{ item: SuggestionItem; reason: SuggestionReason } | null>(initialPick);
+  /**
+   * NOVO (a pedido, 2026-12-10 — animação do "Escolhe pra mim", mockup
+   * "baralho" aprovado) — o filme JÁ foi escolhido (`pickNext`) antes da
+   * animação começar; `shuffleTarget` é o que a carta revela e `current`
+   * (o que o sheet mostra) só recebe o mesmo valor quando a animação
+   * termina e o sheet está fora da tela (`handleShuffleFinished`) — assim
+   * o conteúdo do sheet nunca troca na frente do usuário. Sem sugestão
+   * (`initialPick` nulo — lista sem nota e populares ainda não
+   * carregados), pula a animação e abre o sheet como antes.
+   */
+  const [shuffleTarget, setShuffleTarget] = useState<{ item: SuggestionItem; reason: SuggestionReason } | null>(initialPick);
+  const [deckMounted, setDeckMounted] = useState(initialPick != null);
+  const [runKey, setRunKey] = useState(0);
+  const reduceMotionRef = useRef(false);
+  const { height: windowHeight } = useWindowDimensions();
+  // Todos com driver nativo (`Animated` do RN — nada de worklet do Reanimated, ver histórico de crash).
+  const sheetY = useRef(new Animated.Value(windowHeight)).current;
+  const deckOpacity = useRef(new Animated.Value(1)).current;
+  const stageDim = useRef(new Animated.Value(initialPick ? 1 : 0)).current;
+
+  const slideSheetUp = useCallback(() => {
+    Animated.parallel([
+      Animated.timing(sheetY, { toValue: 0, duration: 480, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+      Animated.timing(deckOpacity, { toValue: 0, duration: 300, useNativeDriver: true }),
+      Animated.timing(stageDim, { toValue: 0, duration: 400, useNativeDriver: true }),
+    ]).start(() => setDeckMounted(false));
+  }, [sheetY, deckOpacity, stageDim]);
+
+  // Abertura: com "reduzir movimento" ligado (ou sem sugestão pra animar) o sheet sobe direto, como antes.
+  useEffect(() => {
+    let alive = true;
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((reduce) => {
+        if (!alive) return;
+        reduceMotionRef.current = reduce;
+        if (reduce || !initialPick) slideSheetUp();
+      })
+      .catch(() => {
+        if (alive && !initialPick) slideSheetUp();
+      });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- só na abertura da folha.
+  }, []);
+
+  const handleShuffleFinished = useCallback(() => {
+    setCurrent(shuffleTarget);
+    slideSheetUp();
+  }, [shuffleTarget, slideSheetUp]);
   const suggestion = current?.item ?? null;
   const reason = current?.reason ?? null;
   /**
@@ -269,8 +321,23 @@ export function WhatToWatchSheet({ items, onClose }: { items: LibraryItem[]; onC
       if (current.reason === "popular") shownPopularIds.add(current.item.id);
       else shownLibraryIds.add(current.item.id);
     }
-    setCurrent(pickNext());
-  }, [current, shownLibraryIds, shownPopularIds, pickNext]);
+    const next = pickNext();
+    // Sem próxima sugestão, ou "reduzir movimento": troca direto, como antes.
+    if (!next || reduceMotionRef.current) {
+      setCurrent(next);
+      return;
+    }
+    // Desce o sheet, e só então (sheet fora da tela) embaralha de novo.
+    setShuffleTarget(next);
+    Animated.parallel([
+      Animated.timing(sheetY, { toValue: windowHeight, duration: 260, easing: Easing.in(Easing.cubic), useNativeDriver: true }),
+      Animated.timing(stageDim, { toValue: 1, duration: 260, useNativeDriver: true }),
+    ]).start(() => {
+      deckOpacity.setValue(1);
+      setRunKey((key) => key + 1);
+      setDeckMounted(true);
+    });
+  }, [current, shownLibraryIds, shownPopularIds, pickNext, sheetY, stageDim, deckOpacity, windowHeight]);
 
   const handleWatchNow = useCallback(() => {
     if (!suggestion) return;
@@ -284,9 +351,22 @@ export function WhatToWatchSheet({ items, onClose }: { items: LibraryItem[]; onC
     : [];
 
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.overlay}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+        {/* NOVO (2026-12-10) — escurecimento extra durante a animação das cartas (some quando o sheet sobe). */}
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.stageDim, { opacity: stageDim }]} />
+        {deckMounted && (
+          <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: deckOpacity }]}>
+            <WhatToWatchShuffle
+              key={runKey}
+              posterUrl={shuffleTarget ? tmdbImageUrl(shuffleTarget.item.posterPath, "w500") : null}
+              reason={shuffleTarget?.reason ?? null}
+              onFinished={handleShuffleFinished}
+            />
+          </Animated.View>
+        )}
+        <Animated.View style={{ transform: [{ translateY: sheetY }] }}>
         {/* REDUZIDO (2026-10-17, "área vazia grande" no fim da folha) — era `spacing.lg + insets.bottom`; `insets.bottom` já cobre a área de sistema (barra de gestos/home indicator), spacing.md é respiro suficiente além disso. */}
         <Glass style={[styles.sheet, { paddingBottom: spacing.md + insets.bottom }]} variant="dark">
           <Pressable style={styles.closeButton} onPress={onClose} hitSlop={8}>
@@ -400,20 +480,30 @@ export function WhatToWatchSheet({ items, onClose }: { items: LibraryItem[]; onC
                 </View>
               )}
 
-              <Pressable style={styles.watchButton} onPress={handleWatchNow}>
-                <Feather name="play" size={16} color={colors.background} />
-                <Text style={styles.watchButtonText}>{t("whatToWatch.watchNow")}</Text>
-              </Pressable>
-
-              <Pressable style={styles.anotherButton} onPress={handleAnotherSuggestion} hitSlop={8}>
-                <Feather name="refresh-cw" size={14} color={colors.muted} />
-                <Text variant="muted" style={styles.anotherButtonText}>
-                  {t("whatToWatch.anotherSuggestion")}
-                </Text>
-              </Pressable>
+              {/*
+               * REDESENHADO (a pedido, 2026-12-10 — "esses botões 'outra
+               * sugestão' e 'ver filme' estão diferentes do mockup, deixa
+               * igual") — mockup aprovado: dois botões em PÍLULA lado a
+               * lado, mesma largura e altura (42): "Outra sugestão"
+               * (vidro: fundo branco 7%, borda branca 14%) à esquerda e
+               * "Ver filme" (âmbar cheio) à direita; sem ícones.
+               */}
+              <View style={styles.buttonsRow}>
+                <Pressable style={[styles.pillButton, styles.anotherButton]} onPress={handleAnotherSuggestion}>
+                  <Text style={styles.anotherButtonText} numberOfLines={1}>
+                    {t("whatToWatch.anotherSuggestion")}
+                  </Text>
+                </Pressable>
+                <Pressable style={[styles.pillButton, styles.watchButton]} onPress={handleWatchNow}>
+                  <Text style={styles.watchButtonText} numberOfLines={1}>
+                    {t("whatToWatch.watchNow")}
+                  </Text>
+                </Pressable>
+              </View>
             </>
           )}
         </Glass>
+        </Animated.View>
       </View>
     </Modal>
   );
@@ -421,6 +511,8 @@ export function WhatToWatchSheet({ items, onClose }: { items: LibraryItem[]; onC
 
 const styles = StyleSheet.create({
   overlay: { flex: 1, justifyContent: "flex-end", backgroundColor: scrim.modal },
+  // NOVO (2026-12-10) — mesmo tom escuro do mockup aprovado (rgba(7,9,13,.78) no total, somado ao `scrim.modal`).
+  stageDim: { backgroundColor: "rgba(7,9,13,0.55)" },
   sheet: {
     borderTopLeftRadius: radius.lg,
     borderTopRightRadius: radius.lg,
@@ -575,17 +667,21 @@ const styles = StyleSheet.create({
     fontSize: fontSize.micro,
     textAlign: "center",
   },
-  watchButton: {
+  buttonsRow: {
     flexDirection: "row",
+    alignSelf: "stretch",
+    gap: spacing.sm,
+    marginTop: spacing.md,
+  },
+  pillButton: {
+    flex: 1,
+    height: 42,
+    borderRadius: radius.full,
     alignItems: "center",
     justifyContent: "center",
-    gap: spacing.xs,
-    alignSelf: "stretch",
+  },
+  watchButton: {
     backgroundColor: colors.primary,
-    borderRadius: radius.md,
-    paddingVertical: spacing.sm + 2,
-    // REDUZIDO (2026-10-17, mesmo pedido de espaçamento) — era spacing.lg.
-    marginTop: spacing.md,
   },
   watchButtonText: {
     color: colors.background,
@@ -593,14 +689,13 @@ const styles = StyleSheet.create({
     fontSize: fontSize.sm,
   },
   anotherButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.xs,
-    // REDUZIDO (2026-10-17, mesmo pedido de espaçamento) — era spacing.md.
-    marginTop: spacing.sm,
-    paddingVertical: spacing.xs,
+    backgroundColor: "rgba(255,255,255,0.07)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.14)",
   },
   anotherButtonText: {
+    color: colors.text,
+    fontWeight: "700",
     fontSize: fontSize.sm,
   },
 });
