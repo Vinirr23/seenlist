@@ -838,7 +838,9 @@ export default function SeriesHomeScreen() {
     !pularSecaoRecente &&
     nextEpisodesLoaded &&
     ((continueWatching.length > 0 && visibleContinueWatching.length === 0) || (continueWatching.length === 0 && temStale));
-  const showMemoryGameFab = tab === "minha-lista" && !isError && viewModeReady && !isLoading && mostraTudoEmDia;
+  // CORREÇÃO (2026-12-10, teste offline — o jogo abria pelo botão da Home, carregava e fechava sozinho com a tela de erro): o botão tinha `!isError`;
+  // offline a biblioteca mostra o cache, a busca de rede falha (2 tentativas) e `isError` vira true no meio da partida — o botão desmontava e levava o modal junto (o estado `open` mora no `MemoryGameFab`).
+  const showMemoryGameFab = tab === "minha-lista" && viewModeReady && !isLoading && mostraTudoEmDia;
 
   /**
    * Hero "Tudo em dia!" + fileira "Populares" — usado nos DOIS casos em que a
