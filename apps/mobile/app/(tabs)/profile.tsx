@@ -25,7 +25,6 @@ import { Avatar } from "@/components/common/Avatar";
 import { VerifiedBadge } from "@/components/common/VerifiedBadge";
 import { AvatarRowSkeleton } from "@/components/media/AvatarRowSkeleton";
 import { StatisticsCard } from "@/components/profile/StatisticsCard";
-import { AchievementsCard } from "@/components/profile/AchievementsCard";
 import { ProfileRecommendationsPreview } from "@/components/profile/ProfileRecommendationsPreview";
 import { ProfileListsPreview } from "@/components/profile/ProfileListsPreview";
 import { ProfileTabs, type ProfileTab } from "@/components/profile/ProfileTabs";
@@ -356,21 +355,23 @@ export default function ProfileScreen() {
 
         <View style={[styles.identityRow, bannerUrl ? styles.identityRowOverlap : null]}>
           <Avatar uri={user.avatarUrl} name={user.name} style={styles.avatarHeader} textStyle={styles.avatarInitials} />
-          <PressableScale hitSlop={8} onPress={() => router.push("/settings/edit-profile")} style={styles.identityEdit}>
-            <Glass style={styles.editButton} variant="pill">
-              <Text style={styles.editButtonText}>{t("profile.edit")}</Text>
-            </Glass>
-          </PressableScale>
+          {/* Nome + "Editar" voltaram pro lado do avatar, onde ficavam antes (2026-12-11). */}
+          <View style={styles.identityText}>
+            <View style={styles.nameRow}>
+              <Text numberOfLines={1} variant="subtitle" style={styles.displayName}>
+                {user.name}
+              </Text>
+              <VerifiedBadge tier={user.verifiedTier} size={18} />
+            </View>
+            <PressableScale hitSlop={8} onPress={() => router.push("/settings/edit-profile")} style={styles.identityEdit}>
+              <Glass style={styles.editButton} variant="pill">
+                <Text style={styles.editButtonText}>{t("profile.edit")}</Text>
+              </Glass>
+            </PressableScale>
+          </View>
         </View>
 
         <View style={styles.identityInfo}>
-          <View style={styles.nameRow}>
-            <Text numberOfLines={1} variant="subtitle" style={styles.displayName}>
-              {user.name}
-            </Text>
-            <VerifiedBadge tier={user.verifiedTier} size={18} />
-          </View>
-
           <View style={styles.countsInline}>
             <Pressable hitSlop={8} style={styles.countInlineItem} onPress={() => router.push(`/follow-list/${user.id}/following`)}>
               <Text style={styles.countInlineNumber}>{counts.following}</Text>
@@ -403,13 +404,10 @@ export default function ProfileScreen() {
 
         <ProfileTabs active={tab} onChange={handleTabChange} />
 
-        {/* Conquistas ANTES de Estatísticas ("Minha Jornada"), a pedido (2026-12-11). */}
+        {/* Conquistas agora vivem DENTRO de "Minha Jornada" (faixa no pé do card, 2026-12-11). */}
         {visitedTabs.includes("overview") && (
           <View style={tab === "overview" ? undefined : styles.tabHidden}>
             <View style={styles.section}>
-              <AchievementsCard />
-            </View>
-            <View style={styles.sectionStacked}>
               <StatisticsCard />
             </View>
           </View>
@@ -1137,9 +1135,14 @@ const styles = StyleSheet.create({
   /** Topo "rede social" (2026-12-11): avatar à esquerda, "Editar" à direita, na mesma linha. */
   identityRow: {
     flexDirection: "row",
-    alignItems: "flex-end",
-    justifyContent: "space-between",
+    alignItems: "center",
+    gap: spacing.sm,
     paddingHorizontal: spacing.md,
+  },
+  /** Coluna à direita do avatar: nome em cima, "Editar" embaixo (mesma ordem de antes). */
+  identityText: {
+    flex: 1,
+    minWidth: 0,
   },
   /** Com capa: sobe metade do avatar (80 / 2) pra sobrepor a borda da capa; `zIndex` pra ficar acima da foto. */
   identityRowOverlap: {
@@ -1159,8 +1162,8 @@ const styles = StyleSheet.create({
     borderColor: colors.background,
   },
   identityEdit: {
-    alignSelf: "flex-end",
-    marginBottom: 4,
+    alignSelf: "flex-start",
+    marginTop: 4,
   },
   identityInfo: {
     paddingHorizontal: spacing.md,

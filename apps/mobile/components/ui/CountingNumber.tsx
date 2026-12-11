@@ -26,12 +26,17 @@ export function CountingNumber({
   style,
   numberOfLines,
   duration = 900,
+  adjustsFontSizeToFit,
+  minimumFontScale,
 }: {
   value: number;
   formatter: (n: number) => string;
   style?: StyleProp<TextStyle>;
   numberOfLines?: number;
   duration?: number;
+  /** Encolhe a fonte pra caber na linha (usado nos valores grandes dos blocos de Minha Jornada, onde "11 months" pode não caber). */
+  adjustsFontSizeToFit?: boolean;
+  minimumFontScale?: number;
 }) {
   const animatedValue = useRef(new Animated.Value(0)).current;
   const [displayValue, setDisplayValue] = useState(0);
@@ -55,7 +60,12 @@ export function CountingNumber({
   }, [value, duration]);
 
   return (
-    <Text style={style} numberOfLines={numberOfLines}>
+    <Text
+      style={style}
+      numberOfLines={numberOfLines}
+      adjustsFontSizeToFit={adjustsFontSizeToFit}
+      minimumFontScale={minimumFontScale}
+    >
       {formatter(displayValue)}
     </Text>
   );

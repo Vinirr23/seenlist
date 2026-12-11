@@ -1,7 +1,7 @@
 // `ScrollView` saiu daqui: era resto do carrossel revertido em
 // 2026-09-03 (ver "REVERTIDO" na doc do componente), já não tinha uso.
-import { memo, useEffect, useRef } from "react";
-import { View, Image, Pressable, StyleSheet, Animated, Easing } from "react-native";
+import { memo } from "react";
+import { View, Image, Pressable, StyleSheet } from "react-native";
 import { useRouter } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useProfileStats } from "@/lib/useProfileStats";
@@ -9,6 +9,7 @@ import { formatWatchDuration } from "@/lib/profileStats";
 import { Text, Skeleton, Glass, GelSurface, CountingNumber } from "@/components/ui";
 import { PageError } from "../media/PageError";
 import { ChristmasLights } from "@/components/christmas/ChristmasLights";
+import { AchievementsStrip } from "./AchievementsStrip";
 import { useTranslation } from "@/lib/i18n/LocaleProvider";
 import { INTL_LOCALES } from "@/lib/i18n/translations";
 import { colors, radius, spacing, fontSize } from "@/lib/theme";
@@ -73,6 +74,15 @@ const CARD_GLOWS = [
   },
 ] as const;
 
+/** Blocos "com relevo": fundo escuro na matiz da mídia, borda de 2 e "degrau" de 6 embaixo. */
+interface Tone {
+  bg: string;
+  border: string;
+  text: string;
+}
+const AMBER: Tone = { bg: "#2b1f0a", border: "#6b4a14", text: colors.primary };
+const TEAL: Tone = { bg: "#0c2a29", border: "#1d6b66", text: colors.secondary };
+
 /**
  * TASK-116 (correção — Perfil) — porta de `StatisticsCard.tsx`.
  * Card com 4 números de prévia — diferente do carrossel de 7
@@ -114,38 +124,16 @@ export const StatisticsCard = memo(function StatisticsCard() {
   const { t, locale } = useTranslation();
   const numberFormatter = new Intl.NumberFormat(INTL_LOCALES[locale]);
 
-  /**
-   * Faixas de séries/filmes (2026-12-11, opção "G. duas faixas"): uma
-   * animação só (0 → 1, 900ms, mesma curva do `CountingNumber`) enche as
-   * duas barras quando os números aparecem pela primeira vez. Depois
-   * disso (cache → número fresco da rede) o `progress` já está em 1 e a
-   * barra só vai pro novo tamanho, sem recomeçar. Largura não roda no
-   * driver nativo (`useNativeDriver: false`), igual ao `CountingNumber`.
-   */
-  const progress = useRef(new Animated.Value(0)).current;
-  const hasStats = !!stats;
-  useEffect(() => {
-    if (!hasStats) return;
-    const animation = Animated.timing(progress, {
-      toValue: 1,
-      duration: 900,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: false,
-    });
-    animation.start();
-    return () => animation.stop();
-  }, [hasStats, progress]);
-
   if (isLoading && !stats) {
     return (
       <View style={[styles.card, styles.cardStatic]}>
         <View style={styles.header}>
           <Skeleton width={120} height={16} />
         </View>
-        <Skeleton width={110} height={fontSize.xxl} />
-        <Skeleton width={90} height={11} style={styles.skeletonLabel} />
-        <Skeleton width="100%" height={6} style={styles.skeletonTrack} />
-        <Skeleton width="100%" height={6} style={styles.skeletonTrack} />
+        <View style={styles.tileRow}>
+          <Skeleton width="48%" height={72} style={styles.skeletonBlock} />
+          <Skeleton width="48%" height={72} style={styles.skeletonBlock} />
+        </View>
       </View>
     );
   }
@@ -158,21 +146,23 @@ export const StatisticsCard = memo(function StatisticsCard() {
   }
 
   /**
-   * Números do card: o total (séries + filmes, em tempo) e as duas
-   * faixas. Cada faixa é proporcional à MAIOR das duas (a maior enche
-   * 100%), não a uma meta — o comprimento só compara séries com filmes.
-   * Com tudo zerado as duas faixas ficam vazias (sem divisão por zero).
+   * BLOCOS COM RELEVO (2026-12-11, opção 4 do mockup "Jornada + Conquistas"):
+   * grade 2×2 — tempo em séries, tempo em filmes, episódios assistidos,
+   * filmes concluídos — e, no pé do mesmo card, a faixa de conquistas
+   * (`AchievementsStrip`). Séries/episódios em âmbar, filmes em teal. As
+   * legendas reaproveitam chaves já traduzidas, sem texto novo.
    */
-  const totalMinutes = stats.seriesWatchMinutes + stats.movieWatchMinutes;
-  const maxMinutes = Math.max(stats.seriesWatchMinutes, stats.movieWatchMinutes, 1);
-  const tracks = [
-    { key: "series", label: t("nav.series"), minutes: stats.seriesWatchMinutes, color: colors.primary },
-    { key: "movies", label: t("nav.movies"), minutes: stats.movieWatchMinutes, color: colors.secondary },
-  ];
-  const bottomStats: { label: string; rawValue: number }[] = [
-    { label: t("profile.stats.episodesWatched"), rawValue: stats.episodesWatched },
-    { label: t("profile.stats.moviesCompleted"), rawValue: stats.moviesCompleted },
-    { label: t("profile.stats.seriesCompleted"), rawValue: stats.seriesCompleted },
+  const formatDuration = (n: number) => formatWatchDuration(n, t).primary;
+  const formatCount = (n: number) => numberFormatter.format(n);
+  const rows: { key: string; label: string; value: number; format: (n: number) => string; tone: Tone }[][] = [
+    [
+      { key: "seriesTime", label: t("profile.stats.timeWatchingSeries"), value: stats.seriesWatchMinutes, format: formatDuration, tone: AMBER },
+      { key: "moviesTime", label: t("profile.stats.timeWatchingMovies"), value: stats.movieWatchMinutes, format: formatDuration, tone: TEAL },
+    ],
+    [
+      { key: "episodes", label: t("profile.stats.episodesWatched"), value: stats.episodesWatched, format: formatCount, tone: AMBER },
+      { key: "movies", label: t("profile.stats.moviesCompleted"), value: stats.moviesCompleted, format: formatCount, tone: TEAL },
+    ],
   ];
 
   /*
@@ -232,57 +222,35 @@ export const StatisticsCard = memo(function StatisticsCard() {
           </GelSurface>
         </Pressable>
       </View>
-      <CountingNumber
-        value={totalMinutes}
-        formatter={(n) => formatWatchDuration(n, t).primary}
-        style={styles.bigValue}
-        numberOfLines={1}
-      />
-      <Text variant="muted" style={styles.label}>
-        {t("profile.stats.totalWatched")}
-      </Text>
-
-      <View style={styles.tracks}>
-        {tracks.map((track) => (
-          <View key={track.key} style={styles.trackRow}>
-            <Text variant="muted" style={styles.trackLabel} numberOfLines={1}>
-              {track.label}
-            </Text>
-            <View style={styles.trackBar}>
-              <Animated.View
-                style={[
-                  styles.trackFill,
-                  {
-                    backgroundColor: track.color,
-                    width: progress.interpolate({
-                      inputRange: [0, 1],
-                      outputRange: ["0%", `${(track.minutes / maxMinutes) * 100}%`],
-                    }),
-                  },
-                ]}
-              />
-            </View>
-            <Text style={styles.trackValue} numberOfLines={1}>
-              {formatWatchDuration(track.minutes, t).primary}
-            </Text>
+      <View style={styles.tiles}>
+        {rows.map((row, rowIndex) => (
+          <View key={rowIndex} style={styles.tileRow}>
+            {row.map((tile) => (
+              <View
+                key={tile.key}
+                style={[styles.tile, { backgroundColor: tile.tone.bg, borderColor: tile.tone.border }]}
+              >
+                <Text
+                  style={[styles.tileCaption, { color: tile.tone.text }]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.8}
+                >
+                  {tile.label}
+                </Text>
+                <CountingNumber
+                  value={tile.value}
+                  formatter={tile.format}
+                  style={styles.tileValue}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.7}
+                />
+              </View>
+            ))}
           </View>
         ))}
-      </View>
-
-      <View style={styles.bottomRow}>
-        {bottomStats.map((item) => (
-          <View key={item.label} style={styles.bottomItem}>
-            <CountingNumber
-              value={item.rawValue}
-              formatter={(n) => numberFormatter.format(n)}
-              style={styles.bottomValue}
-              numberOfLines={1}
-            />
-            <Text variant="muted" style={styles.bottomLabel}>
-              {item.label}
-            </Text>
-          </View>
-        ))}
+        <AchievementsStrip />
       </View>
     </Glass>
   );
@@ -363,72 +331,40 @@ const styles = StyleSheet.create({
     /** `tracking-wide` do web = 0.025em; a 11px dá ~0.275px. Faltava aqui. */
     letterSpacing: 0.275,
   },
-  skeletonTrack: {
-    marginTop: spacing.md,
-    borderRadius: radius.full,
+  skeletonBlock: {
+    borderRadius: 14,
   },
-  /** Total de tempo assistido (séries + filmes). Número grande no topo do card. */
-  bigValue: {
-    fontSize: fontSize.xxl,
-    fontWeight: "800",
-    color: colors.text,
-    // `lineHeight` explícito: sem ele a Plus Jakarta no iOS reserva uma caixa de linha bem mais alta que o texto.
-    lineHeight: 32,
+  tiles: {
+    gap: spacing.sm + 2,
   },
-  tracks: {
-    marginTop: spacing.sm + 4,
-    gap: spacing.sm,
-  },
-  trackRow: {
+  tileRow: {
     flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
+    gap: spacing.sm + 2,
   },
-  trackLabel: {
-    width: 52,
-    fontSize: fontSize.xs,
-    lineHeight: 16,
-  },
-  trackBar: {
-    flex: 1,
-    height: 6,
-    borderRadius: radius.full,
-    backgroundColor: "rgba(255,255,255,0.10)",
-    overflow: "hidden",
-  },
-  trackFill: {
-    height: "100%",
-    borderRadius: radius.full,
-  },
-  trackValue: {
-    minWidth: 64,
-    textAlign: "right",
-    fontSize: fontSize.sm,
-    lineHeight: 18,
-    fontWeight: "700",
-    color: colors.text,
-  },
-  bottomRow: {
-    flexDirection: "row",
-    gap: spacing.md,
-    marginTop: spacing.sm + 4,
-    paddingTop: spacing.sm + 2,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
-  },
-  bottomItem: {
+  /** Bloco com relevo (borda de 2, "degrau" de 6 embaixo). */
+  tile: {
     flex: 1,
     minWidth: 0,
+    borderRadius: 16,
+    borderWidth: 2,
+    borderBottomWidth: 6,
+    paddingVertical: spacing.sm + 4,
+    paddingHorizontal: spacing.sm + 4,
   },
-  bottomValue: {
-    fontSize: fontSize.lg,
-    lineHeight: 22,
+  tileCaption: {
+    fontSize: fontSize.micro,
+    lineHeight: 14,
     fontWeight: "700",
-    color: colors.text,
+    letterSpacing: 0.5,
+    textTransform: "uppercase",
   },
-  bottomLabel: {
-    fontSize: fontSize.xs,
-    lineHeight: 15,
+  /** Valor do bloco. `lineHeight` explícito (sem ele a Plus Jakarta no iOS reserva uma caixa bem mais alta que o texto). */
+  tileValue: {
+    marginTop: spacing.sm + 2,
+    fontSize: 26,
+    lineHeight: 30,
+    fontWeight: "800",
+    color: colors.text,
   },
   /** CORREÇÃO (2026-09-03, comparado com o web) — era 11; o web usa `text-xs` (`StatisticsCard.tsx`, legenda de cada métrica) = 12px. */
   label: {
