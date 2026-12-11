@@ -1,12 +1,13 @@
-import { View, StyleSheet } from "react-native";
+import { View, Pressable, StyleSheet } from "react-native";
 import { Image } from "expo-image";
 import type { WatchProvider } from "@seenlist/types";
 import { tmdbImageUrl } from "@/lib/library";
 import { Text, Glass } from "@/components/ui";
 import { radius, spacing, fontSize } from "@/lib/theme";
 import { useTranslation } from "@/lib/i18n/LocaleProvider";
+import { openStreamingSearch } from "@/lib/streamingLinks";
 
-export function StreamingProviders({ providers }: { providers: WatchProvider[] }) {
+export function StreamingProviders({ providers, title }: { providers: WatchProvider[]; title?: string }) {
   const { t } = useTranslation();
   if (providers.length === 0) return null;
 
@@ -19,14 +20,21 @@ export function StreamingProviders({ providers }: { providers: WatchProvider[] }
         {providers.map((provider) => {
           const logoUrl = tmdbImageUrl(provider.logoPath, "w185");
           return (
-            <View key={provider.id} style={styles.item}>
+            <Pressable
+              key={provider.id}
+              style={({ pressed }) => [styles.item, pressed && styles.itemPressed]}
+              disabled={!title}
+              onPress={() => title && openStreamingSearch(provider, title)}
+              accessibilityRole="link"
+              accessibilityLabel={provider.name}
+            >
               <Glass style={styles.logoWrapper} variant="medium">
                 {logoUrl && <Image source={{ uri: logoUrl }} style={styles.logo} contentFit="cover" />}
               </Glass>
               <Text numberOfLines={1} variant="muted" style={styles.name}>
                 {provider.name}
               </Text>
-            </View>
+            </Pressable>
           );
         })}
       </View>
@@ -47,6 +55,10 @@ const styles = StyleSheet.create({
     width: 56,
     alignItems: "center",
     gap: 4,
+  },
+  /** Feedback ao toque (o logo abre a busca do título no serviço). */
+  itemPressed: {
+    opacity: 0.6,
   },
   /**
    * PORTE DO WEB (2026-09-09) — era um retângulo SÓLIDO

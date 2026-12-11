@@ -472,7 +472,7 @@ export default function EpisodeDetailScreen() {
           </View>
 
           {/* "Onde assistir" — o web mostra os provedores quando o episódio NÃO foi assistido (`WhereToWatchSection`); no mobile a seção não existia nesta tela. */}
-          {!watched && <SeriesWatchProviders providers={watchProviders} />}
+          {!watched && <SeriesWatchProviders providers={watchProviders} title={seriesContext?.title} />}
 
           {watched && (
             <View style={styles.section}>
