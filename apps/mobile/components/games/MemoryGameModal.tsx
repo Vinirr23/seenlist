@@ -23,6 +23,7 @@ import {
   PAIRS,
   buildDeck,
   fetchMemoryRanking,
+  isNoPostersError,
   loadMemoryPosters,
   saveBestIfBetter,
   startMemoryGame,
@@ -109,6 +110,8 @@ export function MemoryGameModal({ onClose, origin }: MemoryGameModalProps) {
 
   const [tab, setTab] = useState<Tab>("play");
   const [loadState, setLoadState] = useState<LoadState>("loading");
+  /** Texto do estado de erro: "conecte-se uma vez" (nunca baixou as cartas) ou falha genérica. */
+  const [loadErrorKey, setLoadErrorKey] = useState<"memoryGame.loadError" | "memoryGame.needOnline">("memoryGame.loadError");
   const [deck, setDeck] = useState<MemoryPoster[]>([]);
   const [deckVersion, setDeckVersion] = useState(0);
   const [moves, setMoves] = useState(0);
@@ -198,6 +201,7 @@ export function MemoryGameModal({ onClose, origin }: MemoryGameModalProps) {
       if (userId) startMemoryGame().catch(() => {});
     } catch (error) {
       console.warn("[MemoryGameModal] Falha ao carregar os pôsteres", error);
+      setLoadErrorKey(isNoPostersError(error) ? "memoryGame.needOnline" : "memoryGame.loadError");
       setLoadState("error");
     }
   }, [enters, finishFade, flips, locale, userId]);
@@ -387,7 +391,7 @@ export function MemoryGameModal({ onClose, origin }: MemoryGameModalProps) {
 
             {loadState === "error" && (
               <View style={styles.center}>
-                <Text style={styles.message}>{t("memoryGame.loadError")}</Text>
+                <Text style={styles.message}>{t(loadErrorKey)}</Text>
                 <ActionPill label={t("memoryGame.retry")} onPress={startGame} primary />
               </View>
             )}

@@ -795,7 +795,20 @@ export default function SeriesHomeScreen() {
     !isLoading &&
     (continueWatching.length === 0 || (nextEpisodesLoaded && visibleContinueWatching.length === 0));
   const temStale = staleSeries.length > 0;
-  const pularSecaoRecente = naoTemNadaRecente && temStale;
+  /**
+   * CORREÇÃO DE CAUSA RAIZ (2026-12-10, a pedido — "mostra o título mesmo
+   * quando nenhuma série dela tem episódio pendente") — `temStale` só olha o
+   * STATUS ("Assistindo" parada há mais de 14 dias), não se existe episódio
+   * pendente de verdade. Série "Assistindo" sem nada pra ver agora (esperando
+   * episódio novo, ou status ainda não virou "Em dia") fazia: "Continue
+   * assistindo" sumir (`pularSecaoRecente`), o hero "Tudo em dia" não
+   * aparecer e sobrar só o título "Continue de onde parou" sem cards. Mesmo
+   * critério já usado em "Continue assistindo" (`nextEpisodes.has`, via
+   * `visiblePendingStaleSeries`). Enquanto a busca de pendências não termina,
+   * assume que PODE ter (comportamento de antes) pra não piscar o hero.
+   */
+  const temStalePendente = temStale && (!nextEpisodesLoaded || visiblePendingStaleSeries.length > 0);
+  const pularSecaoRecente = naoTemNadaRecente && temStalePendente;
 
   /**
    * ESTABILIZADO (2026-09-17, réplica do fix do Perfil — "pode
@@ -821,15 +834,36 @@ export default function SeriesHomeScreen() {
    * renderiza `EmptyLibraryHero` com `seriesHome.emptyCaughtUpTitle`.
    * Nunca no vazio "nunca adicionou nada" e nunca com série pendente.
    */
-  const showMemoryGameFab =
-    tab === "minha-lista" &&
-    !isError &&
-    viewModeReady &&
-    !isLoading &&
+  const mostraTudoEmDia =
     !pularSecaoRecente &&
-    continueWatching.length > 0 &&
     nextEpisodesLoaded &&
-    visibleContinueWatching.length === 0;
+    ((continueWatching.length > 0 && visibleContinueWatching.length === 0) || (continueWatching.length === 0 && temStale));
+  const showMemoryGameFab = tab === "minha-lista" && !isError && viewModeReady && !isLoading && mostraTudoEmDia;
+
+  /**
+   * Hero "Tudo em dia!" + fileira "Populares" — usado nos DOIS casos em que a
+   * pessoa tem séries mas nenhuma com episódio pendente: séries recentes sem
+   * pendência, ou (2026-12-10) só séries paradas sem pendência.
+   */
+  const tudoEmDiaConteudo = (
+    <>
+      <EmptyLibraryHero
+        title={t("seriesHome.emptyCaughtUpTitle")}
+        subtitle={t("seriesHome.emptyCaughtUpSubtitle")}
+        actionLabel={t("seriesHome.exploreSeries")}
+        actionHref="/(tabs)/explore"
+        dividerLabel={t("seriesHome.or")}
+      />
+      <View style={styles.popularSection}>
+        <DiscoverCarousel
+          title={popularSeriesTitle}
+          items={trendingSeries.items}
+          isLoading={trendingSeries.isLoading}
+          viewAllHref="/explore/all/trending_series"
+        />
+      </View>
+    </>
+  );
 
   return (
     <Screen padded={false}>
@@ -914,6 +948,13 @@ export default function SeriesHomeScreen() {
              * seção).
              */
             null
+          ) : continueWatching.length === 0 && temStale ? (
+            /*
+             * NOVO (2026-12-10) — não tem série recente e as paradas não têm
+             * episódio pendente (`pularSecaoRecente` já teria sido verdadeiro
+             * se tivessem): é "Tudo em dia", não "Biblioteca vazia".
+             */
+            tudoEmDiaConteudo
           ) : continueWatching.length === 0 ? (
             /*
               PORTE DO WEB (2026-09-10, auditoria — vazio "de verdade",
@@ -989,23 +1030,7 @@ export default function SeriesHomeScreen() {
               resultado visual precisa ser o mesmo: faltava a fileira
               "Populares" inteira neste branch.
             */
-            <>
-              <EmptyLibraryHero
-                title={t("seriesHome.emptyCaughtUpTitle")}
-                subtitle={t("seriesHome.emptyCaughtUpSubtitle")}
-                actionLabel={t("seriesHome.exploreSeries")}
-                actionHref="/(tabs)/explore"
-                dividerLabel={t("seriesHome.or")}
-              />
-              <View style={styles.popularSection}>
-                <DiscoverCarousel
-                  title={popularSeriesTitle}
-                  items={trendingSeries.items}
-                  isLoading={trendingSeries.isLoading}
-                  viewAllHref="/explore/all/trending_series"
-                />
-              </View>
-            </>
+            tudoEmDiaConteudo
           ) : viewMode === "grid" ? (
             <PosterGrid items={visibleContinueWatching} onPressItem={handlePressItem} />
           ) : (
@@ -1074,8 +1099,18 @@ export default function SeriesHomeScreen() {
             * compara com `continueWatchingAll` (a lista de verdade,
             * ANTES do corte de `CONTINUE_LIMIT`) — só aparece quando
             * existe mais série além das já exibidas na Home.
+            *
+            * CORREÇÃO DE CAUSA RAIZ (2026-12-10, reportado — "o botão 'ver
+            * tudo' está aparecendo mesmo quando está tudo em dia") —
+            * `continueWatchingAll` conta TODA série "Assistindo"/"Em dia",
+            * tenha ou não episódio pendente, e o botão fica FORA do ramo
+            * que escolhe o que mostrar: com mais de `CONTINUE_LIMIT` séries
+            * assim, aparecia debaixo do hero "Tudo em dia" (e a tela de
+            * destino, que só lista séries com pendência, vinha vazia).
+            * Agora só aparece quando a busca de pendências terminou e a
+            * seção tem série pendente de verdade na tela.
           */}
-          {continueWatchingAll.length > CONTINUE_LIMIT && (
+          {nextEpisodesLoaded && visibleContinueWatching.length > 0 && continueWatchingAll.length > CONTINUE_LIMIT && (
             <ViewAllButton
               label={t("seriesHome.viewAllContinueWatching")}
               onPress={() => router.push("/series/continue-assistindo")}
@@ -1089,7 +1124,7 @@ export default function SeriesHomeScreen() {
             * ocupa mais espaço fixo no fim da Home.
             */}
 
-          {staleSeries.length > 0 && (
+          {temStalePendente && (
             <View style={styles.staleSection}>
               {/*
                 Também é `SectionTitle` no web (`MinhaListaSection.tsx`,
@@ -1150,8 +1185,14 @@ export default function SeriesHomeScreen() {
                 * fora). Agora só aparece quando `staleSeries` (lista
                 * completa, sem corte) tem mais itens do que o limite
                 * já exibido (`CONTINUE_LIMIT`).
+                *
+                * CORREÇÃO DE CAUSA RAIZ (2026-12-10, mesma do botão de
+                * "Continue assistindo" acima) — `staleSeries` também conta
+                * série sem episódio pendente; agora só aparece com busca
+                * de pendências concluída e série pendente de verdade na
+                * seção (`visiblePendingStaleSeries`).
               */}
-              {staleSeries.length > CONTINUE_LIMIT && (
+              {nextEpisodesLoaded && visiblePendingStaleSeries.length > 0 && staleSeries.length > CONTINUE_LIMIT && (
                 <ViewAllButton
                   label={t("seriesHome.viewAllStaleSeries")}
                   onPress={() => router.push("/series/continue-de-onde-parou")}

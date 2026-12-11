@@ -4,7 +4,7 @@ import { Image } from "expo-image";
 import { Glass, Text } from "@/components/ui";
 import { MemoryGameModal, type MemoryGameOrigin } from "@/components/games/MemoryGameModal";
 import { useAuth } from "@/lib/auth/AuthProvider";
-import { useMemoryGameBest } from "@/lib/memoryGame";
+import { useMemoryGameBest, useMyMemoryRank } from "@/lib/memoryGame";
 import { useTranslation } from "@/lib/i18n/LocaleProvider";
 import { colors, fontSize, radius, spacing } from "@/lib/theme";
 
@@ -21,7 +21,9 @@ const LOGO = require("@/assets/images/splash-mark.png");
 export function MemoryGameEntryCard() {
   const { t } = useTranslation();
   const { session } = useAuth();
-  const best = useMemoryGameBest(session?.user?.id ?? null);
+  const userId = session?.user?.id ?? null;
+  const best = useMemoryGameBest(userId);
+  const { position, refresh: refreshRank } = useMyMemoryRank(userId);
   const [open, setOpen] = useState(false);
   const [origin, setOrigin] = useState<MemoryGameOrigin | undefined>(undefined);
   const iconRef = useRef<View>(null);
@@ -33,6 +35,19 @@ export function MemoryGameEntryCard() {
     });
   };
 
+  /**
+   * A PEDIDO (2026-12-10, "seu ranking: 10º lugar") — mostra a posição no
+   * ranking global (🥇🥈🥉 nas 3 primeiras). Sem posição (sem rede, sem login
+   * ou ainda sem pontuação): recorde local; sem nada: convite.
+   */
+  const medal = position === 1 ? "🥇 " : position === 2 ? "🥈 " : position === 3 ? "🥉 " : "";
+  const subtitle =
+    position != null
+      ? `${medal}${t("memoryGame.entryRank", { n: position })}`
+      : best != null
+        ? t("memoryGame.entryRecord", { n: best })
+        : t("memoryGame.entryInvite");
+
   return (
     <View style={styles.wrap}>
       <Pressable onPress={openGame} accessibilityRole="button" accessibilityLabel={t("memoryGame.title")}>
@@ -43,7 +58,7 @@ export function MemoryGameEntryCard() {
           <View style={styles.texts}>
             <Text style={styles.title}>{t("memoryGame.title")}</Text>
             <Text style={styles.subtitle} numberOfLines={1}>
-              {best != null ? t("memoryGame.entryRecord", { n: best }) : t("memoryGame.entryNoRecord")}
+              {subtitle}
             </Text>
           </View>
           <View style={styles.playPill}>
@@ -51,7 +66,15 @@ export function MemoryGameEntryCard() {
           </View>
         </Glass>
       </Pressable>
-      {open && <MemoryGameModal origin={origin} onClose={() => setOpen(false)} />}
+      {open && (
+        <MemoryGameModal
+          origin={origin}
+          onClose={() => {
+            setOpen(false);
+            refreshRank();
+          }}
+        />
+      )}
     </View>
   );
 }

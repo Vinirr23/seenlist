@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Image } from "expo-image";
 import { supabase } from "@/lib/supabase";
+import { tmdbImageUrl } from "@/lib/library";
 import { fetchDiscoverList, type DiscoverItem } from "@/lib/discover";
 
 /**
@@ -52,26 +54,104 @@ export function shuffled<T>(list: readonly T[]): T[] {
   return copy;
 }
 
+/* ----------------------------------------------- pôsteres guardados (offline) */
+
+const POOL_STORE_PREFIX = "seenlist:memory-game:pool:v1:";
+const POOL_STORE_MAX = 40;
+/** Espera máxima pela rede antes de cair nos pôsteres guardados (rede ruim não pode travar o jogo). */
+const POOL_NETWORK_TIMEOUT_MS = 6000;
+const NO_POSTERS_ERROR = "MemoryGameNoPostersError";
+
+/** `true` = não há pôsteres nem na rede nem guardados no aparelho (a tela pede "conecte-se uma vez"). */
+export function isNoPostersError(error: unknown): boolean {
+  return error instanceof Error && error.name === NO_POSTERS_ERROR;
+}
+
+async function readStoredPool(locale: string): Promise<MemoryPoster[]> {
+  try {
+    const raw = await AsyncStorage.getItem(`${POOL_STORE_PREFIX}${locale}`);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is MemoryPoster =>
+        !!item && typeof item === "object" && typeof (item as MemoryPoster).key === "string" && typeof (item as MemoryPoster).posterPath === "string"
+    );
+  } catch (error) {
+    console.warn("[memoryGame] Falha ao ler os pôsteres guardados", error);
+    return [];
+  }
+}
+
+/** Guarda a lista no aparelho (completando com a anterior, até 40) e baixa as imagens pro cache em disco. */
+async function storePool(locale: string, fresh: MemoryPoster[]): Promise<void> {
+  try {
+    const old = await readStoredPool(locale);
+    const seen = new Set(fresh.map((poster) => poster.key));
+    const merged = [...fresh, ...old.filter((poster) => !seen.has(poster.key))].slice(0, POOL_STORE_MAX);
+    await AsyncStorage.setItem(`${POOL_STORE_PREFIX}${locale}`, JSON.stringify(merged));
+    merged.forEach((poster) => {
+      const url = tmdbImageUrl(poster.posterPath, "w342");
+      if (url) Image.prefetch(url).catch(() => {});
+    });
+  } catch (error) {
+    console.warn("[memoryGame] Falha ao guardar os pôsteres", error);
+  }
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("timeout")), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      }
+    );
+  });
+}
+
 /**
  * Pôsteres de filmes e séries em alta (mesmas listas do Explorar, no idioma do
- * app). Guarda 10 min em memória pra "Jogar de novo" não rebuscar. Lança erro
- * se não houver pôsteres suficientes — a tela mostra "tentar de novo".
+ * app). Guarda 10 min em memória pra "Jogar de novo" não rebuscar.
+ *
+ * OFFLINE (a pedido, 2026-12-10 — "quero que o jogo seja possível jogar mesmo
+ * sem internet"): toda busca bem-sucedida guarda a lista no aparelho (até 40
+ * pôsteres) e baixa as imagens pro cache em disco; sem rede (ou rede lenta
+ * demais), o jogo usa a lista guardada. Só lança erro (`isNoPostersError`) se
+ * o aparelho nunca baixou as cartas — a tela pede "conecte-se uma vez".
  */
 export async function loadMemoryPosters(locale: string): Promise<MemoryPoster[]> {
   if (poolCache && poolCache.locale === locale && Date.now() - poolCache.at < POOL_TTL_MS && poolCache.items.length >= PAIRS) {
     return poolCache.items;
   }
-  const [movies, series] = await Promise.allSettled([
-    fetchDiscoverList("trending_movies", locale),
-    fetchDiscoverList("trending_series", locale),
-  ]);
-  const all: DiscoverItem[] = [];
-  if (movies.status === "fulfilled") all.push(...movies.value);
-  if (series.status === "fulfilled") all.push(...series.value);
-  const items = toPosters(all);
-  if (items.length < PAIRS) throw new Error("memory game: pôsteres insuficientes");
-  poolCache = { locale, at: Date.now(), items };
-  return items;
+  let items: MemoryPoster[] = [];
+  try {
+    const [movies, series] = await withTimeout(
+      Promise.allSettled([fetchDiscoverList("trending_movies", locale), fetchDiscoverList("trending_series", locale)]),
+      POOL_NETWORK_TIMEOUT_MS
+    );
+    const all: DiscoverItem[] = [];
+    if (movies.status === "fulfilled") all.push(...movies.value);
+    if (series.status === "fulfilled") all.push(...series.value);
+    items = toPosters(all);
+  } catch {
+    items = [];
+  }
+  if (items.length >= PAIRS) {
+    poolCache = { locale, at: Date.now(), items };
+    void storePool(locale, items);
+    return items;
+  }
+  const stored = await readStoredPool(locale);
+  if (stored.length >= PAIRS) return stored;
+  const error = new Error("memory game: sem pôsteres (nem na rede, nem guardados)");
+  error.name = NO_POSTERS_ERROR;
+  throw error;
 }
 
 /** Sorteia `PAIRS` pôsteres distintos e devolve as 12 cartas já embaralhadas. */
@@ -202,4 +282,55 @@ export async function fetchMemoryRanking(): Promise<MemoryRankRow[]> {
     moves: row.best_moves,
     isMe: !!row.is_me,
   }));
+}
+
+/* ------------------------------------------------ minha posição (card do Explorar) */
+
+const MY_RANK_TTL_MS = 2 * 60 * 1000;
+let myRankCache: { userId: string; at: number; position: number | null } | null = null;
+
+/**
+ * Posição da pessoa no ranking global (`null` = sem pontuação, sem login ou sem
+ * resposta do servidor). Guarda 2 min em memória; `refresh()` força nova busca
+ * (o card chama ao fechar o jogo). Sem rede, mantém o que já tinha — o card cai
+ * no recorde local.
+ */
+export function useMyMemoryRank(userId: string | null | undefined): { position: number | null; refresh: () => void } {
+  const [position, setPosition] = useState<number | null>(() => (myRankCache && myRankCache.userId === userId ? myRankCache.position : null));
+  const aliveRef = useRef(true);
+
+  const load = useCallback(
+    (force: boolean) => {
+      if (!userId) {
+        setPosition(null);
+        return;
+      }
+      if (!force && myRankCache && myRankCache.userId === userId && Date.now() - myRankCache.at < MY_RANK_TTL_MS) {
+        setPosition(myRankCache.position);
+        return;
+      }
+      fetchMemoryRanking()
+        .then((rows) => {
+          const mine = rows.find((row) => row.isMe);
+          const next = mine ? mine.position : null;
+          myRankCache = { userId, at: Date.now(), position: next };
+          if (aliveRef.current) setPosition(next);
+        })
+        .catch(() => {
+          // sem rede / erro: mantém o valor atual (o card cai no recorde local)
+        });
+    },
+    [userId]
+  );
+
+  useEffect(() => {
+    aliveRef.current = true;
+    load(false);
+    return () => {
+      aliveRef.current = false;
+    };
+  }, [load]);
+
+  const refresh = useCallback(() => load(true), [load]);
+  return { position, refresh };
 }
