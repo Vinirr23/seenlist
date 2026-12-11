@@ -24,7 +24,6 @@ import { useAuth } from "@/lib/auth/AuthProvider";
 import { useCurrentUser, useSocialCounts } from "@/lib/useCurrentUser";
 import { useFollowCounts } from "@/lib/usePublicProfile";
 import { fetchEditableProfile } from "@/lib/editProfile";
-import { useSeriesActivityIds, useMovieActivityIds, useFavoriteIds } from "@/lib/profileMediaCarousel";
 import { useTabBarClearance } from "@/lib/useTabBarClearance";
 import { useDockVisibility, useDockScrollToTop } from "@/lib/useDockVisibility";
 import { Screen, Text, GlassTargetProvider, Glass, PressableScale, AmbientGlow, type GlowBlob } from "@/components/ui";
@@ -35,7 +34,8 @@ import { StatisticsCard } from "@/components/profile/StatisticsCard";
 import { AchievementsCard } from "@/components/profile/AchievementsCard";
 import { ProfileRecommendationsPreview } from "@/components/profile/ProfileRecommendationsPreview";
 import { ProfileListsPreview } from "@/components/profile/ProfileListsPreview";
-import { ProfileMediaCarousel } from "@/components/profile/ProfileMediaCarousel";
+import { ProfileTabs, type ProfileTab } from "@/components/profile/ProfileTabs";
+import { ProfileSeriesTab, ProfileMoviesTab } from "@/components/profile/ProfileMediaTabs";
 import { NotificationBell } from "@/components/profile/NotificationBell";
 import { ProfileMoreSheet } from "@/components/profile/ProfileMoreSheet";
 import { useTranslation } from "@/lib/i18n/LocaleProvider";
@@ -131,6 +131,21 @@ export default function ProfileScreen() {
   });
 
   /**
+   * ABAS DO PERFIL (2026-12-11) — Visão geral / Listas / Séries / Filmes.
+   * Cada aba só é montada na PRIMEIRA vez que é aberta (`visitedTabs`) e
+   * depois fica montada (só escondida com `display: "none"`), então voltar
+   * pra uma aba já vista é instantâneo e sem nova busca de montagem. Os
+   * hooks de atividade/favoritos de Séries e Filmes moram dentro das abas
+   * (`ProfileMediaTabs.tsx`), por isso não disparam na abertura do Perfil.
+   */
+  const [tab, setTab] = useState<ProfileTab>("overview");
+  const [visitedTabs, setVisitedTabs] = useState<ProfileTab[]>(["overview"]);
+  const handleTabChange = useCallback((next: ProfileTab) => {
+    setTab(next);
+    setVisitedTabs((prev) => (prev.includes(next) ? prev : [...prev, next]));
+  }, []);
+
+  /**
    * CACHE LOCAL (a pedido — "Perfil abrir instantâneo") — banner/bio/
    * username também pipocavam vazios por um instante até
    * `fetchEditableProfile()` (abaixo) terminar, mesmo já tendo
@@ -164,19 +179,11 @@ export default function ProfileScreen() {
     };
   }, [cacheUserId]);
 
-  /**
-   * Redesign (porta do web, TASK-177/178) — "Séries"/"Filmes"/
-   * "Séries favoritas"/"Filmes favoritos" viraram carrossel de
-   * pôster ordenado por atividade mais recente, em vez de linha só
-   * com contador (`ProfileMediaCarousel`, ids calculados aqui).
-   * "Recomendações" e "Minhas listas" buscam os próprios dados
-   * sozinhas (`ProfileRecommendationsPreview`/`ProfileListsPreview`),
-   * por isso não têm hook correspondente aqui.
+  /*
+   * Os carrosséis de Séries/Filmes (e os hooks que calculam a ordem de
+   * atividade/favoritos deles) ficam em `ProfileMediaTabs.tsx`. "Recomendações"
+   * e "Minhas listas" buscam os próprios dados sozinhas.
    */
-  const seriesActivity = useSeriesActivityIds(user?.id ?? null);
-  const movieActivity = useMovieActivityIds(user?.id ?? null);
-  const favoriteSeries = useFavoriteIds(user?.id ?? null, "series");
-  const favoriteMovies = useFavoriteIds(user?.id ?? null, "movie");
 
   /**
    * Correção (bug real, mesma causa já corrigida em "Minhas listas" e
@@ -559,101 +566,47 @@ export default function ProfileScreen() {
           </View>
         )}
 
-        <View style={styles.section}>
-          <StatisticsCard />
-        </View>
+        <ProfileTabs active={tab} onChange={handleTabChange} />
 
-        {/*
-          REVERTIDO (2026-10-17, a pedido — mockup aprovado do card
-          "Conquistas" com 3 cenários, pergunta explícita respondida
-          "Volta pro Perfil") — a decisão de 2026-10-16 (ver histórico
-          abaixo) foi substituída: o card volta pro Perfil, entre
-          "Minha Jornada" e "Recomendações", igual ao mockup. A entrada
-          em Configurações (`settings.achievements`) continua existindo
-          também — não foi pedido removê-la, as duas levam pra mesma
-          tela (`/profile/achievements`).
-
-          DECISÃO ANTERIOR (2026-10-16, a pedido — backend real dos 4
-          emblemas já pronto, preservada como histórico): a entrada de
-          Conquistas não voltava pro Perfil, só vivia em Configurações.
-          Pausada em 2026-10-15 (ainda sem critérios definidos pros 24
-          emblemas novos), depois virou decisão final até esta reversão.
-          Estilos (`achievementsEntry*`, no fim deste arquivo) ficaram
-          sem uso desde 2026-10-16 — continuam sem uso agora também (o
-          card novo é outro componente, `AchievementsCard`), não
-          removidos ainda pra não misturar limpeza de código morto com
-          esta mudança.
-        */}
-        <View style={styles.section}>
-          <AchievementsCard />
-        </View>
-
-        <View style={styles.sectionsWrapper}>
-          {/*
-            * CORREÇÃO (2026-09-04, auditoria mobile × web) — no web
-            * (`ProfileSectionsList.tsx`) este bloco vem dentro de uma
-            * `<section className="mb-6">` (24), que soma com o `mb-2`
-            * (8) do próprio card: 32px até "Minhas listas". Aqui só
-            * existia o respiro do card, então o gap era 8.
-            */}
-          <View style={styles.recommendationsBlock}>
-            <ProfileRecommendationsPreview />
+        {/* Conquistas ANTES de Estatísticas ("Minha Jornada"), a pedido (2026-12-11). */}
+        {visitedTabs.includes("overview") && (
+          <View style={tab === "overview" ? undefined : styles.tabHidden}>
+            <View style={styles.section}>
+              <AchievementsCard />
+            </View>
+            <View style={styles.section}>
+              <StatisticsCard />
+            </View>
           </View>
-          <ProfileListsPreview />
-          {/*
-            * BUG REAL CORRIGIDO (a pedido, "verifica se ainda tem
-            * alguma pendência de design", 2026-09-16) — os 6 rótulos
-            * abaixo (título + "vazio, adicionar") dos carrosséis de
-            * Séries/Filmes/Favoritos estavam com texto fixo em
-            * português, apesar do componente já ter `useTranslation()`
-            * importado (usado em outro ponto desta mesma tela). No
-            * web (`ProfileSectionsList.tsx`) os rótulos "Séries"/
-            * "Filmes" (sem ser favoritos) usam `t("nav.series")`/
-            * `t("nav.movies")` — mesmas chaves já usadas na barra de
-            * navegação, reaproveitadas aqui; as de favoritos usam
-            * `profile.section.favoriteSeries` etc, só que o mobile já
-            * tinha equivalentes PRÓPRIOS e já traduzidos nas 3 línguas
-            * (`profile.favoriteSeries`/`profile.addFavoriteSeries`/
-            * `profile.favoriteMovies`/`profile.addFavoriteMovies`) —
-            * reaproveitados sem criar chave nova, só ligados aqui.
-            */}
-          <ProfileMediaCarousel
-            icon="tv"
-            label={t("nav.series")}
-            href="/profile/series"
-            mediaType="series"
-            ids={seriesActivity.ids}
-            isLoadingIds={seriesActivity.isLoading}
-          />
-          <ProfileMediaCarousel
-            icon="star"
-            label={t("profile.favoriteSeries")}
-            href="/profile/favorite-series"
-            mediaType="series"
-            ids={favoriteSeries.ids}
-            isLoadingIds={favoriteSeries.isLoading}
-            emptyLabel={t("profile.addFavoriteSeries")}
-            emptyHref="/profile/series"
-          />
-          <ProfileMediaCarousel
-            icon="film"
-            label={t("nav.movies")}
-            href="/profile/movies"
-            mediaType="movie"
-            ids={movieActivity.ids}
-            isLoadingIds={movieActivity.isLoading}
-          />
-          <ProfileMediaCarousel
-            icon="star"
-            label={t("profile.favoriteMovies")}
-            href="/profile/favorite-movies"
-            mediaType="movie"
-            ids={favoriteMovies.ids}
-            isLoadingIds={favoriteMovies.isLoading}
-            emptyLabel={t("profile.addFavoriteMovies")}
-            emptyHref="/profile/movies"
-          />
-        </View>
+        )}
+
+        {visitedTabs.includes("lists") && (
+          <View style={tab === "lists" ? undefined : styles.tabHidden}>
+            <View style={styles.sectionsWrapper}>
+              {/* Respiro de 24 entre "Recomendações" e "Minhas listas" (web: `mb-6` + `mb-2` do card). */}
+              <View style={styles.recommendationsBlock}>
+                <ProfileRecommendationsPreview />
+              </View>
+              <ProfileListsPreview />
+            </View>
+          </View>
+        )}
+
+        {visitedTabs.includes("series") && (
+          <View style={tab === "series" ? undefined : styles.tabHidden}>
+            <View style={styles.sectionsWrapper}>
+              <ProfileSeriesTab userId={user.id} />
+            </View>
+          </View>
+        )}
+
+        {visitedTabs.includes("movies") && (
+          <View style={tab === "movies" ? undefined : styles.tabHidden}>
+            <View style={styles.sectionsWrapper}>
+              <ProfileMoviesTab userId={user.id} />
+            </View>
+          </View>
+        )}
       </ScrollView>
       </GlassTargetProvider>
       {showMore && <ProfileMoreSheet username={username} onClose={() => setShowMore(false)} />}
@@ -1331,5 +1284,9 @@ const styles = StyleSheet.create({
   sectionsWrapper: {
     marginTop: spacing.lg,
     marginBottom: spacing.xl,
+  },
+  /** Aba já montada mas não ativa: continua na árvore (estado e dados preservados), só não ocupa espaço nem aparece. */
+  tabHidden: {
+    display: "none",
   },
 });

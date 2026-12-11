@@ -1,7 +1,7 @@
 // `ScrollView` saiu daqui: era resto do carrossel revertido em
 // 2026-09-03 (ver "REVERTIDO" na doc do componente), já não tinha uso.
-import { memo } from "react";
-import { View, Image, Pressable, StyleSheet } from "react-native";
+import { memo, useEffect, useRef } from "react";
+import { View, Image, Pressable, StyleSheet, Animated, Easing } from "react-native";
 import { useRouter } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useProfileStats } from "@/lib/useProfileStats";
@@ -110,32 +110,46 @@ const CARD_GLOWS = [
  */
 export const StatisticsCard = memo(function StatisticsCard() {
   const router = useRouter();
-  const { stats, isLoading, isError, refetch } = useProfileStats();
+  const { stats, isLoading, refetch } = useProfileStats();
   const { t, locale } = useTranslation();
   const numberFormatter = new Intl.NumberFormat(INTL_LOCALES[locale]);
 
-  if (isLoading) {
+  /**
+   * Faixas de séries/filmes (2026-12-11, opção "G. duas faixas"): uma
+   * animação só (0 → 1, 900ms, mesma curva do `CountingNumber`) enche as
+   * duas barras quando os números aparecem pela primeira vez. Depois
+   * disso (cache → número fresco da rede) o `progress` já está em 1 e a
+   * barra só vai pro novo tamanho, sem recomeçar. Largura não roda no
+   * driver nativo (`useNativeDriver: false`), igual ao `CountingNumber`.
+   */
+  const progress = useRef(new Animated.Value(0)).current;
+  const hasStats = !!stats;
+  useEffect(() => {
+    if (!hasStats) return;
+    const animation = Animated.timing(progress, {
+      toValue: 1,
+      duration: 900,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [hasStats, progress]);
+
+  if (isLoading && !stats) {
     return (
       <View style={[styles.card, styles.cardStatic]}>
         <View style={styles.header}>
           <Skeleton width={120} height={16} />
         </View>
-        <View style={styles.grid}>
-          {[0, 1, 2, 3].map((index) => (
-            <View key={index} style={styles.gridItem}>
-              <Skeleton width={16} height={16} style={styles.skeletonIcon} />
-              <View style={styles.gridItemText}>
-                {/* FASE 2 (Bucket C, 2026-09-26) — altura do esqueleto acompanha o novo `value.fontSize` (fontSize.xl, era fontSize.lg). */}
-                <Skeleton width={50} height={fontSize.xl} />
-                <Skeleton width={90} height={11} style={styles.skeletonLabel} />
-              </View>
-            </View>
-          ))}
-        </View>
+        <Skeleton width={110} height={fontSize.xxl} />
+        <Skeleton width={90} height={11} style={styles.skeletonLabel} />
+        <Skeleton width="100%" height={6} style={styles.skeletonTrack} />
+        <Skeleton width="100%" height={6} style={styles.skeletonTrack} />
       </View>
     );
   }
-  if (isError || !stats) {
+  if (!stats) {
     return (
       <View style={[styles.card, styles.cardStatic]}>
         <PageError message={t("profile.errorLoadStats")} onRetry={() => refetch()} />
@@ -144,42 +158,21 @@ export const StatisticsCard = memo(function StatisticsCard() {
   }
 
   /**
-   * MICRO-INTERAÇÃO (a pedido, 2026-10-01 — "números do Perfil
-   * contando") — cada métrica agora guarda o valor BRUTO (`rawValue`)
-   * + um `formatter` próprio, em vez de só a string já pronta. O
-   * `CountingNumber` (abaixo, no JSX) anima de 0 até `rawValue`,
-   * chamando `formatter` a cada quadro — nos dois contadores simples
-   * é só `numberFormatter.format`; nas duas durações é a MESMA
-   * `formatWatchDuration` de sempre, aplicada ao número de minutos
-   * ainda em animação — por isso o texto troca de unidade sozinho
-   * durante a contagem ("0 horas" → "3 dias" → ... → "1 ano"), sem
-   * duplicar a lógica de formatação em lugar nenhum.
+   * Números do card: o total (séries + filmes, em tempo) e as duas
+   * faixas. Cada faixa é proporcional à MAIOR das duas (a maior enche
+   * 100%), não a uma meta — o comprimento só compara séries com filmes.
+   * Com tudo zerado as duas faixas ficam vazias (sem divisão por zero).
    */
-  const preview: { label: string; rawValue: number; formatter: (n: number) => string; icon: keyof typeof Feather.glyphMap }[] = [
-    {
-      label: t("profile.stats.episodesWatched"),
-      rawValue: stats.episodesWatched,
-      formatter: (n) => numberFormatter.format(n),
-      icon: "tv",
-    },
-    {
-      label: t("profile.stats.moviesWatched"),
-      rawValue: stats.moviesCompleted,
-      formatter: (n) => numberFormatter.format(n),
-      icon: "film",
-    },
-    {
-      label: t("profile.stats.timeWatchingSeries"),
-      rawValue: stats.seriesWatchMinutes,
-      formatter: (n) => formatWatchDuration(n, t).primary,
-      icon: "clock",
-    },
-    {
-      label: t("profile.stats.timeWatchingMovies"),
-      rawValue: stats.movieWatchMinutes,
-      formatter: (n) => formatWatchDuration(n, t).primary,
-      icon: "video",
-    },
+  const totalMinutes = stats.seriesWatchMinutes + stats.movieWatchMinutes;
+  const maxMinutes = Math.max(stats.seriesWatchMinutes, stats.movieWatchMinutes, 1);
+  const tracks = [
+    { key: "series", label: t("nav.series"), minutes: stats.seriesWatchMinutes, color: colors.primary },
+    { key: "movies", label: t("nav.movies"), minutes: stats.movieWatchMinutes, color: colors.secondary },
+  ];
+  const bottomStats: { label: string; rawValue: number }[] = [
+    { label: t("profile.stats.episodesWatched"), rawValue: stats.episodesWatched },
+    { label: t("profile.stats.moviesCompleted"), rawValue: stats.moviesCompleted },
+    { label: t("profile.stats.seriesCompleted"), rawValue: stats.seriesCompleted },
   ];
 
   /*
@@ -239,43 +232,55 @@ export const StatisticsCard = memo(function StatisticsCard() {
           </GelSurface>
         </Pressable>
       </View>
-      <View style={styles.grid}>
-        {preview.map((item) => (
-          <View key={item.label} style={styles.gridItem}>
-            {/*
-             * CORREÇÃO (a pedido — "perfil não se parece com o web") —
-             * era `colors.secondary` (teal). No `StatisticsCard.tsx` do
-             * web, TODOS os ícones das 4 métricas usam `text-primary`
-             * (âmbar) — decisão documentada explicitamente na sessão do
-             * redesign "vidro" (2026-08-21): "Ícones: todos em âmbar,
-             * incluindo os de estatísticas que no código original são
-             * text-secondary (teal) — mudança deliberada". Esta tela só
-             * não tinha recebido essa parte do port ainda.
-             */}
-            <Feather name={item.icon} size={16} color={colors.primary} />
-            <View style={styles.gridItemText}>
-              <CountingNumber value={item.rawValue} formatter={item.formatter} style={styles.value} numberOfLines={1} />
-              {/*
-               * CORREÇÃO (2026-09-03, achada comparando print real
-               * mobile x web lado a lado, a pedido — "ainda não está
-               * igual ao web") — tinha `numberOfLines={1}`, cortava a
-               * legenda com "..." ("Episódios assi..", "Tempo vendo
-               * ...") sempre que não cabia numa linha só. No
-               * `StatisticsCard.tsx` do web, a classe da legenda
-               * (`.lbl`/`text-xs text-muted`) NÃO tem `truncate` nem
-               * `whitespace-nowrap` — o texto nunca é cortado, só quebra
-               * linha se precisar. Aqui cabia numa linha só por acaso,
-               * nas dimensões do web; no mobile, com a mesma fonte, não
-               * cabia — daí o corte. Removido o limite de linha (deixa
-               * quebrar como o CSS real do web permite) em vez de forçar
-               * caber numa linha só com fonte menor ou coluna mais larga
-               * — isso seria inventar um valor sem base no CSS de
-               * verdade.
-               */}
-              <Text variant="muted" style={styles.label}>
-                {item.label}
-              </Text>
+      <CountingNumber
+        value={totalMinutes}
+        formatter={(n) => formatWatchDuration(n, t).primary}
+        style={styles.bigValue}
+        numberOfLines={1}
+      />
+      <Text variant="muted" style={styles.label}>
+        {t("profile.stats.totalWatched")}
+      </Text>
+
+      <View style={styles.tracks}>
+        {tracks.map((track) => (
+          <View key={track.key} style={styles.trackRow}>
+            <Text variant="muted" style={styles.trackLabel} numberOfLines={1}>
+              {track.label}
+            </Text>
+            <View style={styles.trackBar}>
+              <Animated.View
+                style={[
+                  styles.trackFill,
+                  {
+                    backgroundColor: track.color,
+                    width: progress.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: ["0%", `${(track.minutes / maxMinutes) * 100}%`],
+                    }),
+                  },
+                ]}
+              />
             </View>
+            <Text style={styles.trackValue} numberOfLines={1}>
+              {formatWatchDuration(track.minutes, t).primary}
+            </Text>
+          </View>
+        ))}
+      </View>
+
+      <View style={styles.bottomRow}>
+        {bottomStats.map((item) => (
+          <View key={item.label} style={styles.bottomItem}>
+            <CountingNumber
+              value={item.rawValue}
+              formatter={(n) => numberFormatter.format(n)}
+              style={styles.bottomValue}
+              numberOfLines={1}
+            />
+            <Text variant="muted" style={styles.bottomLabel}>
+              {item.label}
+            </Text>
           </View>
         ))}
       </View>
@@ -358,38 +363,66 @@ const styles = StyleSheet.create({
     /** `tracking-wide` do web = 0.025em; a 11px dá ~0.275px. Faltava aqui. */
     letterSpacing: 0.275,
   },
-  /**
-   * Grade 2×2 (ver comentário "REVERTIDO" no topo do arquivo) — igual
-   * ao `grid grid-cols-2 gap-4` do web. `flexBasis: "47%"` (não 50%)
-   * dá espaço pro `gap` entre colunas sem estourar a linha pra 3
-   * colunas em telas estreitas.
-   */
-  grid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: spacing.md,
+  skeletonTrack: {
+    marginTop: spacing.md,
+    borderRadius: radius.full,
   },
-  gridItem: {
-    flexBasis: "47%",
+  /** Total de tempo assistido (séries + filmes). Número grande no topo do card. */
+  bigValue: {
+    fontSize: fontSize.xxl,
+    fontWeight: "800",
+    color: colors.text,
+  },
+  tracks: {
+    marginTop: spacing.md,
+    gap: spacing.sm + 4,
+  },
+  trackRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
   },
-  gridItemText: {
+  trackLabel: {
+    width: 52,
+    fontSize: fontSize.xs,
+  },
+  trackBar: {
+    flex: 1,
+    height: 6,
+    borderRadius: radius.full,
+    backgroundColor: "rgba(255,255,255,0.10)",
+    overflow: "hidden",
+  },
+  trackFill: {
+    height: "100%",
+    borderRadius: radius.full,
+  },
+  trackValue: {
+    minWidth: 64,
+    textAlign: "right",
+    fontSize: fontSize.sm,
+    fontWeight: "700",
+    color: colors.text,
+  },
+  bottomRow: {
+    flexDirection: "row",
+    gap: spacing.md,
+    marginTop: spacing.md,
+    paddingTop: spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+  },
+  bottomItem: {
     flex: 1,
     minWidth: 0,
   },
-  skeletonIcon: {
-    borderRadius: radius.sm,
-  },
-  // FASE 2 (consistência visual sistêmica, Bucket C, 2026-09-26, decisão do
-  // usuário) — token formalizado `fontSize.xl` (era `fontSize.lg`=18):
-  // unifica com o mesmo papel "número grande" do `StatCard.tsx`
-  // (carrossel do perfil público), que já usa `fontSize.xl`(22).
-  value: {
-    fontSize: fontSize.xl,
+  bottomValue: {
+    fontSize: fontSize.lg,
     fontWeight: "700",
     color: colors.text,
+  },
+  bottomLabel: {
+    fontSize: fontSize.xs,
   },
   /** CORREÇÃO (2026-09-03, comparado com o web) — era 11; o web usa `text-xs` (`StatisticsCard.tsx`, legenda de cada métrica) = 12px. */
   label: {
