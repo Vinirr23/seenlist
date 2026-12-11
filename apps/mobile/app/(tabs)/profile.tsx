@@ -547,7 +547,7 @@ const styles = StyleSheet.create({
    * (abaixo) não cobre. Ver comentário completo no JSX pra causa raiz.
    */
   bannerShort: {
-    height: 128,
+    height: 160,
     backgroundColor: colors.background,
     overflow: "hidden",
     borderBottomLeftRadius: radius.md,
@@ -571,7 +571,7 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    height: 128,
+    height: 160,
   },
   banner: {
     width: "100%",
@@ -1144,9 +1144,9 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
   },
-  /** Com capa: sobe metade do avatar (80 / 2) pra sobrepor a borda da capa; `zIndex` pra ficar acima da foto. */
+  /** Com capa: sobe 72px (90% do avatar de 80) — a capa desce até 90% da altura do avatar; `zIndex` pra ficar acima da foto. */
   identityRowOverlap: {
-    marginTop: -40,
+    marginTop: -72,
     zIndex: 4,
   },
   avatarHeader: {

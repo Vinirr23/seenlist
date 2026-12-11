@@ -9,7 +9,7 @@ import { formatWatchDuration } from "@/lib/profileStats";
 import { Text, Skeleton, Glass, GelSurface, CountingNumber } from "@/components/ui";
 import { PageError } from "../media/PageError";
 import { ChristmasLights } from "@/components/christmas/ChristmasLights";
-import { AchievementsStrip } from "./AchievementsStrip";
+import { AchievementsStrip, GLASS_TILE } from "./AchievementsStrip";
 import { useTranslation } from "@/lib/i18n/LocaleProvider";
 import { INTL_LOCALES } from "@/lib/i18n/translations";
 import { colors, radius, spacing, fontSize } from "@/lib/theme";
@@ -74,14 +74,16 @@ const CARD_GLOWS = [
   },
 ] as const;
 
-/** Blocos "com relevo": fundo escuro na matiz da mídia, borda de 2 e "degrau" de 6 embaixo. */
+/**
+ * Blocos de vidro (2026-12-11, opção B): a cor da mídia aparece só como
+ * brilho suave no canto do bloco — âmbar pra séries, o MESMO azul do "Em
+ * breve" (`gelBlue`) pra filmes. Número branco, legenda cinza.
+ */
 interface Tone {
-  bg: string;
-  border: string;
-  text: string;
+  glow: string;
 }
-const AMBER: Tone = { bg: "#2b1f0a", border: "#6b4a14", text: colors.primary };
-const TEAL: Tone = { bg: "#0c2a29", border: "#1d6b66", text: colors.secondary };
+const AMBER: Tone = { glow: colors.primary };
+const BLUE: Tone = { glow: "rgb(90,165,235)" }; // topo do degradê de `gelBlue`
 
 /**
  * TASK-116 (correção — Perfil) — porta de `StatisticsCard.tsx`.
@@ -131,8 +133,8 @@ export const StatisticsCard = memo(function StatisticsCard() {
           <Skeleton width={120} height={16} />
         </View>
         <View style={styles.tileRow}>
-          <Skeleton width="48%" height={72} style={styles.skeletonBlock} />
-          <Skeleton width="48%" height={72} style={styles.skeletonBlock} />
+          <Skeleton width="48%" height={76} style={styles.skeletonBlock} />
+          <Skeleton width="48%" height={76} style={styles.skeletonBlock} />
         </View>
       </View>
     );
@@ -157,11 +159,11 @@ export const StatisticsCard = memo(function StatisticsCard() {
   const rows: { key: string; label: string; value: number; format: (n: number) => string; tone: Tone }[][] = [
     [
       { key: "seriesTime", label: t("profile.stats.timeWatchingSeries"), value: stats.seriesWatchMinutes, format: formatDuration, tone: AMBER },
-      { key: "moviesTime", label: t("profile.stats.timeWatchingMovies"), value: stats.movieWatchMinutes, format: formatDuration, tone: TEAL },
+      { key: "moviesTime", label: t("profile.stats.timeWatchingMovies"), value: stats.movieWatchMinutes, format: formatDuration, tone: BLUE },
     ],
     [
       { key: "episodes", label: t("profile.stats.episodesWatched"), value: stats.episodesWatched, format: formatCount, tone: AMBER },
-      { key: "movies", label: t("profile.stats.moviesCompleted"), value: stats.moviesCompleted, format: formatCount, tone: TEAL },
+      { key: "movies", label: t("profile.stats.moviesCompleted"), value: stats.moviesCompleted, format: formatCount, tone: BLUE },
     ],
   ];
 
@@ -226,12 +228,14 @@ export const StatisticsCard = memo(function StatisticsCard() {
         {rows.map((row, rowIndex) => (
           <View key={rowIndex} style={styles.tileRow}>
             {row.map((tile) => (
-              <View
-                key={tile.key}
-                style={[styles.tile, { backgroundColor: tile.tone.bg, borderColor: tile.tone.border }]}
-              >
+              <View key={tile.key} style={styles.tile}>
+                <Image
+                  source={GLOW_IMAGE}
+                  resizeMode="stretch"
+                  style={[styles.tileGlow, { tintColor: tile.tone.glow }]}
+                />
                 <Text
-                  style={[styles.tileCaption, { color: tile.tone.text }]}
+                  style={styles.tileCaption}
                   numberOfLines={1}
                   adjustsFontSizeToFit
                   minimumFontScale={0.8}
@@ -341,28 +345,34 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: spacing.sm + 2,
   },
-  /** Bloco com relevo (borda de 2, "degrau" de 6 embaixo). */
+  /** Bloco de vidro (receita `GLASS_TILE`). */
   tile: {
+    ...GLASS_TILE,
     flex: 1,
     minWidth: 0,
-    borderRadius: 16,
-    borderWidth: 2,
-    borderBottomWidth: 6,
-    paddingVertical: spacing.sm + 4,
-    paddingHorizontal: spacing.sm + 4,
+    paddingVertical: spacing.sm + 5,
+    paddingHorizontal: spacing.sm + 5,
+  },
+  /** Brilho de canto (imagem já desfocada, tingida pela mídia). */
+  tileGlow: {
+    position: "absolute",
+    right: "-30%",
+    top: "-40%",
+    width: "75%",
+    height: "110%",
+    opacity: 0.4,
   },
   tileCaption: {
-    fontSize: fontSize.micro,
+    fontSize: fontSize.xxs,
     lineHeight: 14,
-    fontWeight: "700",
-    letterSpacing: 0.5,
-    textTransform: "uppercase",
+    fontWeight: "500",
+    color: colors.muted,
   },
   /** Valor do bloco. `lineHeight` explícito (sem ele a Plus Jakarta no iOS reserva uma caixa bem mais alta que o texto). */
   tileValue: {
     marginTop: spacing.sm + 2,
-    fontSize: 26,
-    lineHeight: 30,
+    fontSize: 28,
+    lineHeight: 32,
     fontWeight: "800",
     color: colors.text,
   },

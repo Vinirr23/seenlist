@@ -16,10 +16,25 @@ import {
   type AchievementsState,
 } from "@/lib/achievements";
 
-const STACK_BADGE_SIZE = 34;
+const STACK_BADGE_SIZE = 32;
 const STACK_OVERLAP = 8;
-/** Tom violeta do bloco de conquistas (mesma família "bloco com relevo" dos blocos de séries/filmes em `StatisticsCard`). */
-const TONE = { bg: "#1a1f33", border: "#38426b", text: "#9fb0ff" } as const;
+/**
+ * VIDRO DOS BLOCOS (2026-12-11, opção B do mockup "no padrão do app") —
+ * mesma receita dos cards do app, sem `BlurView` aninhado (o card de fora
+ * já é um `Glass`): véu branco translúcido + borda de 1px com topo claro e
+ * base escura (o "rim" do `Glass`). Compartilhado com os blocos de
+ * `StatisticsCard`.
+ */
+export const GLASS_TILE = {
+  backgroundColor: "rgba(255,255,255,0.05)",
+  borderWidth: 1,
+  borderTopColor: "rgba(255,255,255,0.22)",
+  borderLeftColor: "rgba(255,255,255,0.12)",
+  borderRightColor: "rgba(255,255,255,0.12)",
+  borderBottomColor: "rgba(0,0,0,0.25)",
+  borderRadius: radius.md + 6,
+  overflow: "hidden",
+} as const;
 
 /**
  * FAIXA DE CONQUISTAS (2026-12-11) — o card "Conquistas" separado foi
@@ -93,7 +108,7 @@ export const AchievementsStrip = memo(function AchievementsStrip() {
   const progressWidth = progress.interpolate({ inputRange: [0, 100], outputRange: ["0%", "100%"] });
 
   if (isLoading) {
-    return <Skeleton width="100%" height={72} style={styles.skeleton} />;
+    return <Skeleton width="100%" height={64} style={styles.skeleton} />;
   }
 
   return (
@@ -101,12 +116,14 @@ export const AchievementsStrip = memo(function AchievementsStrip() {
       <View style={styles.main}>
         <View style={styles.headerRow}>
           <View style={styles.titleRow}>
-            <Feather name="award" size={13} color={TONE.text} />
+            <Feather name="award" size={14} color={colors.primary} />
             <Text style={styles.title} numberOfLines={1}>
-              {t("achievements.screenTitle")} · {unlockedCount}/{total}
+              {t("achievements.screenTitle")}
             </Text>
           </View>
-          <Text style={styles.percent}>{percent}%</Text>
+          <Text style={styles.count} numberOfLines={1}>
+            {unlockedCount}/{total} <Text style={styles.percent}>· {percent}%</Text>
+          </Text>
         </View>
         <View style={styles.track}>
           <Animated.View style={[styles.fill, { width: progressWidth }]} />
@@ -134,16 +151,12 @@ const styles = StyleSheet.create({
   skeleton: {
     borderRadius: 16,
   },
-  /** Bloco "com relevo": borda de 2 e "degrau" de 6 embaixo. */
+  /** Faixa de vidro (receita `GLASS_TILE`). */
   strip: {
+    ...GLASS_TILE,
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.sm + 4,
-    borderRadius: 16,
-    borderWidth: 2,
-    borderBottomWidth: 6,
-    borderColor: TONE.border,
-    backgroundColor: TONE.bg,
     paddingVertical: spacing.sm + 4,
     paddingHorizontal: spacing.md - 2,
   },
@@ -167,23 +180,25 @@ const styles = StyleSheet.create({
   },
   title: {
     flexShrink: 1,
-    fontSize: fontSize.micro,
-    lineHeight: 14,
+    fontSize: fontSize.xsPlus,
+    lineHeight: 18,
     fontWeight: "700",
-    letterSpacing: 0.5,
-    textTransform: "uppercase",
-    color: TONE.text,
+    color: colors.text,
   },
-  percent: {
+  count: {
     fontSize: fontSize.xs,
     lineHeight: 16,
+    fontWeight: "800",
+    color: colors.text,
+  },
+  percent: {
     fontWeight: "700",
     color: colors.primary,
   },
   track: {
-    height: 10,
+    height: 7,
     borderRadius: radius.full,
-    backgroundColor: "rgba(0,0,0,0.35)",
+    backgroundColor: "rgba(255,255,255,0.12)",
     overflow: "hidden",
   },
   fill: {
