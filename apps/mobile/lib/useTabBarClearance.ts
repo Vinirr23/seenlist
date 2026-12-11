@@ -18,7 +18,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
  * `DOCK_SCALE` mudar de novo, este número precisa acompanhar — senão
  * volta o bug do último item de lista escondido atrás do dock.
  */
-const DOCK_FLOATING_GAP = 12;
+/** Acompanha `DOCK_FLOATING_GAP` de `components/layout/DockNavegacao.tsx` (era 12; barra desceu na tela em 2026-12-11). */
+const DOCK_FLOATING_GAP = 4;
 const DOCK_HEIGHT = 70;
 const EXTRA_GAP = 16;
 
