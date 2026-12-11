@@ -171,11 +171,24 @@ export function WhatToWatchShuffle({
     [time]
   );
 
-  const flip = useMemo(
+  // CORRIGIDO (2026-12-10, "a carta vira e mostra a logo em vez da capa"): o RN NÃO tem
+  // `preserve-3d` — `backfaceVisibility: hidden` de cada face olha só a rotação da PRÓPRIA
+  // face, não a do pai. Com o `rotateY` no pai, o verso (0°) ficava sempre visível e a frente
+  // (180° fixo) sempre escondida. Padrão que funciona: cada face gira sozinha — verso 0°→180°,
+  // frente 180°→360° (as duas viram juntas, uma some quando a outra aparece, em 90°).
+  const flipBack = useMemo(
     () =>
       time.interpolate({
         inputRange: [0, LIFT_END / TOTAL_MS, FLIP_END / TOTAL_MS, 1],
         outputRange: ["0deg", "0deg", "180deg", "180deg"],
+      }),
+    [time]
+  );
+  const flipFront = useMemo(
+    () =>
+      time.interpolate({
+        inputRange: [0, LIFT_END / TOTAL_MS, FLIP_END / TOTAL_MS, 1],
+        outputRange: ["180deg", "180deg", "360deg", "360deg"],
       }),
     [time]
   );
@@ -240,17 +253,17 @@ export function WhatToWatchShuffle({
                 {
                   opacity: card.opacity,
                   transform: [
-                    { perspective: 900 },
                     { translateX: card.translateX },
                     { translateY: card.translateY },
                     { rotate: card.rotate },
                     { scale: card.scale },
-                    ...(isTop ? [{ rotateY: flip }] : []),
                   ],
                 },
               ]}
             >
-              <View style={[styles.face, styles.back]}>
+              <Animated.View
+                style={[styles.face, styles.back, isTop && { transform: [{ perspective: 900 }, { rotateY: flipBack }] }]}
+              >
                 <LinearGradient
                   colors={["#1b2440", "#0f1424"]}
                   start={{ x: 0.3, y: 0 }}
@@ -259,9 +272,11 @@ export function WhatToWatchShuffle({
                 />
                 <View style={styles.backInner} />
                 <Image source={LOGO} style={styles.logo} contentFit="contain" />
-              </View>
+              </Animated.View>
               {isTop && (
-                <View style={[styles.face, styles.front]}>
+                <Animated.View
+                  style={[styles.face, styles.front, { transform: [{ perspective: 900 }, { rotateY: flipFront }] }]}
+                >
                   {posterUrl ? (
                     <Image source={{ uri: posterUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
                   ) : (
@@ -269,7 +284,7 @@ export function WhatToWatchShuffle({
                       <Feather name="film" size={28} color={colors.muted} />
                     </View>
                   )}
-                </View>
+                </Animated.View>
               )}
             </Animated.View>
           );
@@ -355,7 +370,6 @@ const styles = StyleSheet.create({
     height: 66,
   },
   front: {
-    transform: [{ rotateY: "180deg" }],
     borderWidth: 1.5,
     borderColor: "rgba(255,255,255,0.3)",
   },
