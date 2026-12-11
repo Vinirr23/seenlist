@@ -206,7 +206,7 @@ const DOCK_PADDING_H = Math.round(spacing.sm * DOCK_SCALE); // 8 → 9
 const DOCK_RADIUS = Math.round(radius.lg * DOCK_SCALE); // 16 → 18
 const DOCK_FLOATING_GAP = spacing.md - 4; // 12 — margem até a borda da tela, NÃO escala (não é parte do tamanho do dock em si)
 const ITEM_GLOW_W = Math.round(60 * DOCK_SCALE); // 69
-const ITEM_GLOW_H = Math.round(52 * DOCK_SCALE); // 60
+const ITEM_GLOW_H = Math.round(52 * DOCK_SCALE) - 8; // 52 — acompanha a barra mais baixa (ver `ITEM_PADDING_V`)
 /**
  * CORREÇÃO (2026-09-04, print real do emulador comparado com print do
  * web) — o brilho da aba ativa estava saindo como um DISCO ÂMBAR
@@ -236,7 +236,14 @@ const ITEM_STROKE_H = 2; // fino de propósito, não escala — ver comentário 
 const ICON_BOX_SIZE = Math.round(24 * DOCK_SCALE); // 28 — h-6 w-6 do web, escalado
 const ICON_SIZE = Math.round(20 * DOCK_SCALE); // 23
 const ICON_LABEL_GAP = 2;
-const ITEM_PADDING_V = Math.round(10 * DOCK_SCALE); // 12 — py-2.5 do web, escalado
+/**
+ * BARRA MAIS BAIXA (2026-12-11, a pedido — "desce um pouco a altura da
+ * barra, pra ficar igual o padrão dos apps atualmente"): era 12 (py-2.5 do
+ * web, escalado) e a barra media ~70pt; com 8 perde 8pt no total (~62pt),
+ * perto da barra flutuante do iOS atual. Só esta constante muda a altura:
+ * ícone, rótulo e largura ficam como estavam. Ajustar aqui pra afinar.
+ */
+const ITEM_PADDING_V = 8;
 
 function dockItemWidth(itemCount: number): number {
   return (DOCK_MAX_WIDTH - DOCK_PADDING_H * 2) / itemCount;
