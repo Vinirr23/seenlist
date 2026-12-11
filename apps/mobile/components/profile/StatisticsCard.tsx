@@ -6,10 +6,9 @@ import { useRouter } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useProfileStats } from "@/lib/useProfileStats";
 import { formatWatchDuration } from "@/lib/profileStats";
-import { Text, Skeleton, Glass, GelSurface, CountingNumber } from "@/components/ui";
+import { Text, Skeleton, Glass, CountingNumber } from "@/components/ui";
 import { PageError } from "../media/PageError";
 import { ChristmasLights } from "@/components/christmas/ChristmasLights";
-import { AchievementsStrip, GLASS_TILE } from "./AchievementsStrip";
 import { useTranslation } from "@/lib/i18n/LocaleProvider";
 import { INTL_LOCALES } from "@/lib/i18n/translations";
 import { colors, radius, spacing, fontSize } from "@/lib/theme";
@@ -82,6 +81,21 @@ const CARD_GLOWS = [
 interface Tone {
   glow: string;
 }
+/**
+ * Receita de vidro dos blocos (2026-12-11, opção B): véu branco translúcido +
+ * borda de 1px com topo claro e base escura (o "rim" do `Glass`). Sem
+ * `BlurView` aninhado — o card de fora já é um `Glass`.
+ */
+const GLASS_TILE = {
+  backgroundColor: "rgba(255,255,255,0.05)",
+  borderWidth: 1,
+  borderTopColor: "rgba(255,255,255,0.22)",
+  borderLeftColor: "rgba(255,255,255,0.12)",
+  borderRightColor: "rgba(255,255,255,0.12)",
+  borderBottomColor: "rgba(0,0,0,0.25)",
+  borderRadius: radius.md + 6,
+  overflow: "hidden",
+} as const;
 const AMBER: Tone = { glow: colors.primary };
 const BLUE: Tone = { glow: "rgb(90,165,235)" }; // topo do degradê de `gelBlue`
 
@@ -126,23 +140,34 @@ export const StatisticsCard = memo(function StatisticsCard() {
   const { t, locale } = useTranslation();
   const numberFormatter = new Intl.NumberFormat(INTL_LOCALES[locale]);
 
+  /** Título FORA do card (2026-12-11, a pedido): mesmo formato do "Conquistas" (`AchievementsCard`) — ícone âmbar de 16 + texto 16/700, 8px acima do card. */
+  const sectionTitle = (
+    <View style={styles.sectionHeader}>
+      <Feather name="bar-chart-2" size={16} color={colors.primary} />
+      <Text style={styles.sectionTitleText}>{t("profile.statistics")}</Text>
+    </View>
+  );
+
   if (isLoading && !stats) {
     return (
-      <View style={[styles.card, styles.cardStatic]}>
-        <View style={styles.header}>
-          <Skeleton width={120} height={16} />
-        </View>
-        <View style={styles.tileRow}>
-          <Skeleton width="48%" height={76} style={styles.skeletonBlock} />
-          <Skeleton width="48%" height={76} style={styles.skeletonBlock} />
+      <View>
+        {sectionTitle}
+        <View style={[styles.card, styles.cardStatic]}>
+          <View style={styles.tileRow}>
+            <Skeleton width="48%" height={76} style={styles.skeletonBlock} />
+            <Skeleton width="48%" height={76} style={styles.skeletonBlock} />
+          </View>
         </View>
       </View>
     );
   }
   if (!stats) {
     return (
-      <View style={[styles.card, styles.cardStatic]}>
-        <PageError message={t("profile.errorLoadStats")} onRetry={() => refetch()} />
+      <View>
+        {sectionTitle}
+        <View style={[styles.card, styles.cardStatic]}>
+          <PageError message={t("profile.errorLoadStats")} onRetry={() => refetch()} />
+        </View>
       </View>
     );
   }
@@ -174,7 +199,9 @@ export const StatisticsCard = memo(function StatisticsCard() {
    * `Glass` do app. Nada especial aqui — usa o padrão, como os outros.
    */
   return (
-    <Glass style={styles.card}>
+    <View>
+      {sectionTitle}
+      <Glass style={styles.card}>
       {/* NATAL 2026 — pisca-pisca no topo do card (só na temporada). */}
       <ChristmasLights top={0} />
       {/*
@@ -212,23 +239,17 @@ export const StatisticsCard = memo(function StatisticsCard() {
           />
         ))}
       </View>
-      <View style={styles.header}>
-        <View style={styles.headerLeft}>
-          <Feather name="bar-chart-2" size={16} color={colors.primary} />
-          <Text variant="label">{t("profile.statistics")}</Text>
-        </View>
-        <Pressable onPress={() => router.push("/profile/stats")}>
-          <GelSurface style={styles.pillButton} webCalibrated>
-            <Text style={styles.pillButtonText}>{t("profile.viewDetails")}</Text>
-            <Feather name="chevron-right" size={12} color={colors.background} />
-          </GelSurface>
-        </Pressable>
-      </View>
       <View style={styles.tiles}>
         {rows.map((row, rowIndex) => (
           <View key={rowIndex} style={styles.tileRow}>
             {row.map((tile) => (
-              <View key={tile.key} style={styles.tile}>
+              <Pressable
+                key={tile.key}
+                style={({ pressed }) => [styles.tile, pressed && styles.tilePressed]}
+                onPress={() => router.push("/profile/stats")}
+                accessibilityRole="button"
+                accessibilityLabel={`${tile.label}, ${tile.format(tile.value)}`}
+              >
                 <Image
                   source={GLOW_IMAGE}
                   resizeMode="stretch"
@@ -250,13 +271,13 @@ export const StatisticsCard = memo(function StatisticsCard() {
                   adjustsFontSizeToFit
                   minimumFontScale={0.7}
                 />
-              </View>
+              </Pressable>
             ))}
           </View>
         ))}
-        <AchievementsStrip />
       </View>
-    </Glass>
+      </Glass>
+    </View>
   );
 });
 
@@ -282,17 +303,16 @@ const styles = StyleSheet.create({
   cardStatic: {
     backgroundColor: colors.surface,
   },
-  header: {
+  sectionHeader: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: spacing.sm + 4,
+    gap: spacing.xs,
+    marginBottom: spacing.sm,
   },
-  /** CORREÇÃO (2026-09-03, comparado com o web) — era `spacing.xs` (4); o web usa `gap-2` (`StatisticsCard.tsx`, "flex items-center gap-2" do cabeçalho) = 8px. */
-  headerLeft: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
+  sectionTitleText: {
+    fontSize: fontSize.md,
+    fontWeight: "700",
+    color: colors.text,
   },
   /**
    * CORREÇÃO (2026-09-04, print real mobile × web) — a pílula estava
@@ -345,13 +365,16 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: spacing.sm + 2,
   },
-  /** Bloco de vidro (receita `GLASS_TILE`). */
+  /** Bloco de vidro (receita `GLASS_TILE`), toca → `/profile/stats`. */
   tile: {
     ...GLASS_TILE,
     flex: 1,
     minWidth: 0,
     paddingVertical: spacing.sm + 5,
     paddingHorizontal: spacing.sm + 5,
+  },
+  tilePressed: {
+    opacity: 0.8,
   },
   /** Brilho de canto (imagem já desfocada, tingida pela mídia). */
   tileGlow: {
