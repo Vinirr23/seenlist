@@ -79,6 +79,7 @@ export function EmptyLibraryHero({
       {!!subtitle && <Text style={styles.subtitle}>{subtitle}</Text>}
 
       {/** Mesmo "gel" âmbar calibrado do botão de `EmptyShelf`, só que com as medidas próprias deste botão (`px-[29px] py-[13px] text-[15px]`, ícone 18). */}
+      <View style={styles.actionWrap}>
       <Pressable
         ref={buttonRef}
         collapsable={false}
@@ -92,6 +93,7 @@ export function EmptyLibraryHero({
           <Text style={styles.actionText}>{actionLabel}</Text>
         </GelSurface>
       </Pressable>
+      </View>
       {spotlight ? (
         <SpotlightHint
           active={spotlight.active}
@@ -161,10 +163,13 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    marginTop: spacing.lg - 4, // 20
     paddingHorizontal: 29,
     paddingVertical: 13,
     borderRadius: radius.full,
+  },
+  /** A margem de cima fica FORA do Pressable medido pelo foco do tutorial (senão o anel incluía os 20 de margem). */
+  actionWrap: {
+    marginTop: spacing.lg - 4, // 20, igual a antes
   },
   /** `text-[15px] font-bold text-background`. */
   // FASE 2 (consistência visual sistêmica, 2026-09-26, decisão do usuário) — token formalizado `fontSize.smPlus` (mesmo valor).

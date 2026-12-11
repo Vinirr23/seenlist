@@ -14,7 +14,7 @@ import Animated, {
 import { colors } from "@/lib/theme";
 
 const SCRIM = "rgba(0,0,0,0.72)";
-const PAD = 6;
+const PAD = 4;
 
 interface Rect {
   x: number;
