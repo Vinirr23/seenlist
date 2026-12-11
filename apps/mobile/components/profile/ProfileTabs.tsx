@@ -19,6 +19,7 @@ export function ProfileTabs({ active, onChange }: { active: ProfileTab; onChange
       <SlidingTabs
         active={active}
         onChange={onChange}
+        fullWidth
         options={[
           { value: "overview", label: t("profile.tab.overview") },
           { value: "lists", label: t("profile.tab.lists") },

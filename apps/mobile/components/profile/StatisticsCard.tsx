@@ -314,7 +314,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: spacing.md,
+    marginBottom: spacing.sm + 4,
   },
   /** CORREÇÃO (2026-09-03, comparado com o web) — era `spacing.xs` (4); o web usa `gap-2` (`StatisticsCard.tsx`, "flex items-center gap-2" do cabeçalho) = 8px. */
   headerLeft: {
@@ -372,10 +372,12 @@ const styles = StyleSheet.create({
     fontSize: fontSize.xxl,
     fontWeight: "800",
     color: colors.text,
+    // `lineHeight` explícito: sem ele a Plus Jakarta no iOS reserva uma caixa de linha bem mais alta que o texto.
+    lineHeight: 32,
   },
   tracks: {
-    marginTop: spacing.md,
-    gap: spacing.sm + 4,
+    marginTop: spacing.sm + 4,
+    gap: spacing.sm,
   },
   trackRow: {
     flexDirection: "row",
@@ -385,6 +387,7 @@ const styles = StyleSheet.create({
   trackLabel: {
     width: 52,
     fontSize: fontSize.xs,
+    lineHeight: 16,
   },
   trackBar: {
     flex: 1,
@@ -401,14 +404,15 @@ const styles = StyleSheet.create({
     minWidth: 64,
     textAlign: "right",
     fontSize: fontSize.sm,
+    lineHeight: 18,
     fontWeight: "700",
     color: colors.text,
   },
   bottomRow: {
     flexDirection: "row",
     gap: spacing.md,
-    marginTop: spacing.md,
-    paddingTop: spacing.md,
+    marginTop: spacing.sm + 4,
+    paddingTop: spacing.sm + 2,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border,
   },
@@ -418,14 +422,17 @@ const styles = StyleSheet.create({
   },
   bottomValue: {
     fontSize: fontSize.lg,
+    lineHeight: 22,
     fontWeight: "700",
     color: colors.text,
   },
   bottomLabel: {
     fontSize: fontSize.xs,
+    lineHeight: 15,
   },
   /** CORREÇÃO (2026-09-03, comparado com o web) — era 11; o web usa `text-xs` (`StatisticsCard.tsx`, legenda de cada métrica) = 12px. */
   label: {
     fontSize: fontSize.xs,
+    lineHeight: 16,
   },
 });

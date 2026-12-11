@@ -49,12 +49,21 @@ export function SlidingTabs<T extends string>({
   active,
   onChange,
   tone = "amber",
+  fullWidth = false,
 }: {
   options: { value: T; label: string }[];
   active: T;
   onChange: (value: T) => void;
   /** Cor da cápsula ativa. `blue` é o que o web usa na aba "Em breve". */
   tone?: "amber" | "blue";
+  /**
+   * Trilha na largura toda do pai, com as abas de largura igual, texto
+   * um pouco maior e mais alta (usado pelas 4 abas do Perfil). A
+   * cápsula continua seguindo a medida REAL de cada aba (`onLayout`),
+   * então nada muda na lógica de posição. Padrão `false`: Home e
+   * Explorar ficam exatamente como estavam.
+   */
+  fullWidth?: boolean;
 }) {
   const receita = tone === "blue" ? gelBlue : gel;
   const [trackWidth, setTrackWidth] = useState(0);
@@ -223,7 +232,7 @@ export function SlidingTabs<T extends string>({
 
   return (
     <Glass
-      style={styles.track}
+      style={fullWidth ? [styles.track, styles.trackFull] : styles.track}
       variant="light"
       onLayout={(event) => setTrackWidth(event.nativeEvent.layout.width)}
     >
@@ -288,9 +297,13 @@ export function SlidingTabs<T extends string>({
             const { x, width } = event.nativeEvent.layout;
             handleItemLayout(index, x, width);
           }}
-          style={styles.tabItem}
+          style={fullWidth ? [styles.tabItem, styles.tabItemFull] : styles.tabItem}
         >
-          <Text variant="label" style={active === option.value ? styles.labelActive : styles.label}>
+          <Text
+            variant="label"
+            numberOfLines={fullWidth ? 1 : undefined}
+            style={[active === option.value ? styles.labelActive : styles.label, fullWidth && styles.labelFull]}
+          >
             {option.label}
           </Text>
         </Pressable>
@@ -319,6 +332,19 @@ const styles = StyleSheet.create({
     alignSelf: "flex-start",
     borderRadius: radius.full,
     padding: TRACK_PADDING,
+  },
+  /** `fullWidth`: ocupa a linha inteira (o padrão é `flex-start`, largura do conteúdo). */
+  trackFull: {
+    alignSelf: "stretch",
+  },
+  tabItemFull: {
+    flex: 1,
+    paddingVertical: 9,
+    paddingHorizontal: 4,
+  },
+  labelFull: {
+    fontSize: fontSize.xsPlus,
+    lineHeight: 18,
   },
   capsule: {
     position: "absolute",

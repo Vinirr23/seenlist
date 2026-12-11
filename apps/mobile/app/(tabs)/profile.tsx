@@ -1,11 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from "react";
-/*
- * `Image as RNImage`: este arquivo já importa o `Image` do `expo-image`
- * (linha abaixo) pras fotos. O brilho azulado da 3ª pílula precisa do
- * `Image` do react-native porque usa `tintColor`, que é onde ele
- * funciona — o mesmo padrão do `AmbientGlow`/`Glass`.
- */
-import { ScrollView, View, Pressable, StyleSheet, Image as RNImage } from "react-native";
+import { ScrollView, View, Pressable, StyleSheet } from "react-native";
 import { Image } from "expo-image";
 /**
  * REDESENHO "CAPA CURTA E MINIMALISTA" (a pedido — "não gostei,
@@ -68,7 +62,6 @@ import { colors, radius, spacing, fontSize } from "@/lib/theme";
  * cor/opacidade foram portadas, a técnica de desfoque continua a
  * mesma de sempre.
  */
-const GLOW_PILL = require("../../assets/images/glow-soft.png");
 
 /*
  * PARIDADE DE BRILHO (2026-09-16, a pedido — "troque em profile
@@ -258,71 +251,16 @@ export default function ProfileScreen() {
         scrollEventThrottle={16}
         contentContainerStyle={[styles.content, { paddingBottom: tabBarClearance }]}
       >
+        {/*
+          * TOPO DO PERFIL, ESTILO "REDE SOCIAL" (2026-12-11, opção 2 do
+          * mockup) — capa mais baixa (128) com sino e "..." por cima; avatar
+          * grande SOBREPONDO a borda da capa à esquerda, "Editar" à direita;
+          * abaixo, nome, contagens em UMA linha de texto (cada uma continua
+          * tocável) e a bio direto, sem o título "Bio". Sem capa, o mesmo
+          * bloco de identidade sobe logo abaixo da fileira de ícones.
+          */}
         {bannerUrl ? (
-          /*
-            * REDESENHO "CAPA CURTA E MINIMALISTA" (a pedido — "não
-            * gostei, implementa a versão F- Capa curta e minimalista",
-            * 2026-09-16, substituindo o "cartão de vidro flutuante"
-            * (versão D) implementado momentos antes nesta mesma sessão
-            * — histórico completo dessa tentativa fica só neste
-            * comentário pra não duplicar: capa arredondada com margem +
-            * cartão de vidro escuro sobrepondo a borda de baixo).
-            *
-            * Volta a ser EDGE-TO-EDGE (sem `paddingHorizontal`/margem
-            * lateral nem cantos arredondados nos 4 lados — só embaixo),
-            * bem mais baixa, com um véu escuro (`bannerDarken`) por
-            * cima da foto INTEIRA (não só um gradiente embaixo, como na
-            * versão A original) — a foto vira "clima de fundo" em vez
-            * de protagonista, e nome/@ ficam sempre legíveis não
-            * importa quão clara seja a foto. `bannerFade` (gradiente pro
-            * `colors.background`) cuida só da transição suave pro resto
-            * da tela, na faixa final de baixo.
-            *
-            * Avatar (`avatarShort`, 66px — menor que os 74px do avatar
-            * solto da versão A) + nome/@ (`shortRow`) ficam ancorados na
-            * borda de baixo da capa, igual à versão A original — a
-            * diferença é a capa mais baixa e o véu escuro por trás,
-            * garantindo contraste mesmo sem cartão nenhum por baixo.
-            */
-          <View style={styles.bannerSection}>
-            {/*
-              * CORREÇÃO (a pedido — "você fez a mudança no header, mas
-              * não está igual a opção F", com print comparando lado a
-              * lado, 2026-09-16) — CAUSA RAIZ achada comparando pixel a
-              * pixel os dois prints: no mockup da versão F a FOTO
-              * termina ANTES do fim do bloco (`f-banner` tinha
-              * `inset: 0 0 26px 0` dentro do `f-wrap` de 190px — ou
-              * seja, a foto só ocupa os 164px de cima; os 26px de baixo
-              * já são o FUNDO LISO da tela, sem foto nenhuma), e é
-              * NESSA faixa lisa que o nome/@ ficam apoiados. Na minha
-              * primeira implementação a imagem preenchia o bloco INTEIRO
-              * (190px) e só o degradê (`bannerFade`) disfarçava — dava
-              * pra ver pedaço de personagem atrás do nome/@ no
-              * emulador, o que não acontece no mockup.
-              *
-              * Fix: `bannerPhoto` agora é um bloco `position: absolute`
-              * de 164px (190-26) dentro de `bannerShort` — só ele tem a
-              * foto/véu escuro/degradê/ícones; os 26px finais de
-              * `bannerShort` ficam com o `backgroundColor` liso
-              * (`colors.background`, o mesmo do resto da tela) que
-              * definia antes só no `Glass`/gradiente. `shortRow`
-              * continua `bottom: 0` do `bannerShort` (não mudou) — como
-              * o avatar (66px) é mais alto que a faixa lisa (26px), ele
-              * segue subindo e sobrepondo um pouco a foto por cima,
-              * igual ao mockup.
-              */}
-            <View style={styles.bannerShort}>
-              {/*
-                * CAUSA RAIZ (2026-09-04, print real — "os botões do
-                * header ficam azuis; no web eles pegam o marrom da
-                * foto") — ainda vale igual: os botões precisam
-                * continuar FILHOS do `GlassTargetProvider` da própria
-                * foto (não irmãos dela), senão voltam a amostrar o
-                * campo azul do `AmbientGlow` da tela em vez da
-                * fotografia atrás deles. `base="transparent"` porque
-                * quem pinta o fundo aqui é a própria imagem — a base
-                * escura padrão a cobriria.
-                */}
+          <View style={styles.bannerShort}>
               <GlassTargetProvider
                 style={styles.bannerPhoto}
                 base="transparent"
@@ -399,51 +337,6 @@ export default function ProfileScreen() {
                   </Glass>
                 </Pressable>
               </GlassTargetProvider>
-
-              <View style={styles.shortRow}>
-                <Avatar uri={user.avatarUrl} name={user.name} style={styles.avatarShort} textStyle={styles.avatarInitials} />
-                <View style={[styles.headerText, styles.headerTextCenterShort]}>
-                  <View style={styles.nameRow}>
-                    <Text numberOfLines={1} variant="subtitle" style={styles.displayName}>
-                      {user.name}
-                    </Text>
-                    <VerifiedBadge tier={user.verifiedTier} size={18} />
-                  </View>
-                  {/*
-                    * A PEDIDO (2026-09-16 — "remove @seenlistapp em baixo
-                    * de 'seenlist' e substitui por um botão 'editar'",
-                    * mesma mudança já feita no web, `ProfileHeader.tsx`).
-                    * O "Editar" que ficava dentro do sheet "..." (ver
-                    * `ProfileMoreSheet.tsx`) virou este botão direto aqui.
-                    *
-                    * AJUSTE (2026-09-16, a pedido — "ao invés de só
-                    * texto o 'editar' deixa um botão ambar") — virou
-                    * pílula âmbar sólida (`GelSurface`), mas o usuário
-                    * achou feio ("ficou feio, deixa ele um botão glass
-                    * igual 'seguindo,seguidores e comentários'").
-                    *
-                    * AJUSTE 2 (mesmo dia) — trocado pra `Glass`
-                    * `variant="pill"`, a MESMA receita das pílulas de
-                    * contagem logo abaixo (`countCard`) — vidro
-                    * translúcido, não âmbar sólido.
-                    */}
-                  {/*
-                    * CORREÇÃO (2026-09-16, a pedido — "no web, quando
-                    * aperto algum botão pílula glass, tem uma pequena
-                    * animação, confere e adiciona também") — conferido
-                    * no web real (`PublicProfileView.tsx`, mesma
-                    * pílula "Editar" em vidro/gel): `active:scale-[0.96]`.
-                    * Aqui era `Pressable` puro, sem nenhum feedback de
-                    * toque. Trocado por `PressableScale`.
-                    */}
-                  <PressableScale hitSlop={8} onPress={() => router.push("/settings/edit-profile")} style={styles.editButtonWrap}>
-                    <Glass style={styles.editButton} variant="pill">
-                      <Text style={styles.editButtonText}>{t("profile.edit")}</Text>
-                    </Glass>
-                  </PressableScale>
-                </View>
-              </View>
-            </View>
           </View>
         ) : (
           <View style={styles.topIconsRowNoBanner}>
@@ -461,110 +354,52 @@ export default function ProfileScreen() {
           </View>
         )}
 
-        {!bannerUrl && (
-          <View style={styles.headerRow}>
-            <Avatar uri={user.avatarUrl} name={user.name} style={styles.avatar} textStyle={styles.avatarInitials} />
-            <View style={[styles.headerText, styles.headerTextCenterTall]}>
-              <View style={styles.nameRow}>
-                <Text numberOfLines={1} variant="subtitle" style={styles.displayName}>
-                  {user.name}
-                </Text>
-                <VerifiedBadge tier={user.verifiedTier} size={18} />
-              </View>
-              {/* Ver comentário completo no bloco COM capa, acima — mesma pílula "Editar" em vidro (variant `pill`), incluindo a correção do `PressableScale`. */}
-              <PressableScale hitSlop={8} onPress={() => router.push("/settings/edit-profile")} style={styles.editButtonWrap}>
-                <Glass style={styles.editButton} variant="pill">
-                  <Text style={styles.editButtonText}>{t("profile.edit")}</Text>
-                </Glass>
-              </PressableScale>
-            </View>
-          </View>
-        )}
+        <View style={[styles.identityRow, bannerUrl ? styles.identityRowOverlap : null]}>
+          <Avatar uri={user.avatarUrl} name={user.name} style={styles.avatarHeader} textStyle={styles.avatarInitials} />
+          <PressableScale hitSlop={8} onPress={() => router.push("/settings/edit-profile")} style={styles.identityEdit}>
+            <Glass style={styles.editButton} variant="pill">
+              <Text style={styles.editButtonText}>{t("profile.edit")}</Text>
+            </Glass>
+          </PressableScale>
+        </View>
 
-        {/*
-          * REDESENHO (2026-09-24, a pedido — mockup confirmado, "estende
-          * agora"/"confirmado") — item 3+4 do pedido: as 3 pílulas de
-          * vidro SEPARADAS (Seguindo/Seguidores/Comentários, cada uma
-          * com seu próprio `Glass`) viraram UM card único de vidro, com
-          * linhas divisórias finas entre as colunas — mesma receita
-          * visual do card de stats do Compartilhar (`ShareCardExport.tsx`
-          * → `statsCard`/`statItem`/`statDivider`), só que reaproveitando
-          * a receita `pill` do `Glass` (já calibrada pro tom do Perfil,
-          * ver comentário grande removido daqui — histórico completo
-          * ainda em `lib/theme.ts`, receita `pill`) em vez da paleta
-          * roxa do card de Compartilhar.
-          *
-          * Também subiu de posição: antes vinha DEPOIS da bio; agora
-          * fica colado logo após a capa/cabeçalho (mesmo lugar que já
-          * ocupava — só trocou de ordem com a bio, que desceu).
-          */}
-        <View style={styles.countsRow}>
-          <Glass style={styles.countsCard} variant="pill">
-            <Pressable style={styles.countItemNarrow} onPress={() => router.push(`/follow-list/${user.id}/following`)}>
-              <Feather name="users" size={16} color={colors.primary} style={styles.countIcon} />
-              <Text style={styles.countNumber}>{counts.following}</Text>
-              {/* CORREÇÃO (achado durante auditoria da Task #17, FASE 2, 2026-09-26) — texto literal; reaproveita `profile.following` (mesmo texto, já usado como título/estado em `follow-list/[direction].tsx`/`FollowButton.tsx`). */}
-              <Text variant="muted" style={styles.countLabel}>
+        <View style={styles.identityInfo}>
+          <View style={styles.nameRow}>
+            <Text numberOfLines={1} variant="subtitle" style={styles.displayName}>
+              {user.name}
+            </Text>
+            <VerifiedBadge tier={user.verifiedTier} size={18} />
+          </View>
+
+          <View style={styles.countsInline}>
+            <Pressable hitSlop={8} style={styles.countInlineItem} onPress={() => router.push(`/follow-list/${user.id}/following`)}>
+              <Text style={styles.countInlineNumber}>{counts.following}</Text>
+              <Text variant="muted" style={styles.countInlineLabel}>
                 {t("profile.following")}
               </Text>
             </Pressable>
-            <View style={styles.countDivider} />
-            <Pressable style={styles.countItem} onPress={() => router.push(`/follow-list/${user.id}/followers`)}>
-              {/*
-                CORREÇÃO (2026-09-24 — medida em pixel no seu print, não
-                chutada): comparei os 3 ícones um por um, com régua sobre
-                o número/texto de cada coluna. "users" (Seguindo) e
-                "message-circle" (Comentários) batem certinho com o
-                centro do número/texto embaixo. Só o "user-check"
-                (Seguidores) fica visualmente puxado pra esquerda — a
-                caixa do ícone em si até está centralizada, mas o
-                desenho dele não é simétrico (o corpo da pessoa fica à
-                esquerda, o "check" pendurado à direita, sem massa
-                visual equivalente do lado esquerdo pra compensar), daí
-                o olho lê como "fora do centro" mesmo com o layout
-                certo. `marginLeft: 3` empurra só ESTE ícone pra
-                compensar o desenho, sem mexer no alinhamento
-                (já correto) dos outros dois.
-              */}
-              <Feather name="user-check" size={16} color={colors.primary} style={[styles.countIcon, styles.countIconUserCheckNudge]} />
-              <Text style={styles.countNumber}>{counts.followers}</Text>
-              {/* CORREÇÃO (achado durante auditoria da Task #17, FASE 2, 2026-09-26) — texto literal; reaproveita `profile.followers` (mesmo texto, já usado como título em `follow-list/[direction].tsx`). */}
-              <Text variant="muted" style={styles.countLabel}>
+            <Text variant="muted" style={styles.countInlineDot}>
+              ·
+            </Text>
+            <Pressable hitSlop={8} style={styles.countInlineItem} onPress={() => router.push(`/follow-list/${user.id}/followers`)}>
+              <Text style={styles.countInlineNumber}>{counts.followers}</Text>
+              <Text variant="muted" style={styles.countInlineLabel}>
                 {t("profile.followers")}
               </Text>
             </Pressable>
-            <View style={styles.countDivider} />
-            <Pressable style={styles.countItemWide} onPress={() => router.push("/profile/comments")}>
-              {/*
-                O segundo brilho, o azulado do canto inferior direito do
-                card inteiro (antes só cobria a última pílula — agora
-                cobre a última coluna do card único, mesma posição
-                relativa). No web:
-                `radial-gradient(70% 90% at 85% 100%, rgba(42,127,184,0.22), transparent 60%)`.
-              */}
-              <View style={StyleSheet.absoluteFillObject} pointerEvents="none">
-                <RNImage source={GLOW_PILL} resizeMode="stretch" style={styles.countCardBlueGlow} />
-              </View>
-              <Feather name="message-circle" size={16} color={colors.primary} style={styles.countIcon} />
-              <Text style={styles.countNumber}>{socialCounts?.commentsGiven ?? 0}</Text>
-              {/* CORREÇÃO (achado durante auditoria da Task #17, FASE 2, 2026-09-26) — texto literal; reaproveita `profile.comments` (mesmo texto, já usado como título de stat card em `StatsSeriesTab.tsx`). */}
-              <Text variant="muted" style={styles.countLabel}>
+            <Text variant="muted" style={styles.countInlineDot}>
+              ·
+            </Text>
+            <Pressable hitSlop={8} style={styles.countInlineItem} onPress={() => router.push("/profile/comments")}>
+              <Text style={styles.countInlineNumber}>{socialCounts?.commentsGiven ?? 0}</Text>
+              <Text variant="muted" style={styles.countInlineLabel}>
                 {t("profile.comments")}
               </Text>
             </Pressable>
-          </Glass>
-        </View>
-
-        {!!bio && (
-          <View style={styles.bioBlock}>
-            <View style={styles.sectionTitle}>
-              <Feather name="file-text" size={14} color={colors.primary} />
-              {/* CORREÇÃO (achado durante auditoria da Task #17, FASE 2, 2026-09-26) — texto literal; reaproveita `profile.bio` (mesmo texto, já usado em `settings/edit-profile.tsx`). */}
-              <Text style={styles.sectionTitleText}>{t("profile.bio")}</Text>
-            </View>
-            <Text style={styles.bio}>{bio}</Text>
           </View>
-        )}
+
+          {!!bio && <Text style={styles.identityBio}>{bio}</Text>}
+        </View>
 
         <ProfileTabs active={tab} onChange={handleTabChange} />
 
@@ -714,7 +549,7 @@ const styles = StyleSheet.create({
    * (abaixo) não cobre. Ver comentário completo no JSX pra causa raiz.
    */
   bannerShort: {
-    height: 190,
+    height: 128,
     backgroundColor: colors.background,
     overflow: "hidden",
     borderBottomLeftRadius: radius.md,
@@ -738,7 +573,7 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    height: 164,
+    height: 128,
   },
   banner: {
     width: "100%",
@@ -1288,5 +1123,69 @@ const styles = StyleSheet.create({
   /** Aba já montada mas não ativa: continua na árvore (estado e dados preservados), só não ocupa espaço nem aparece. */
   tabHidden: {
     display: "none",
+  },
+  /** Topo "rede social" (2026-12-11): avatar à esquerda, "Editar" à direita, na mesma linha. */
+  identityRow: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    justifyContent: "space-between",
+    paddingHorizontal: spacing.md,
+  },
+  /** Com capa: sobe metade do avatar (80 / 2) pra sobrepor a borda da capa; `zIndex` pra ficar acima da foto. */
+  identityRowOverlap: {
+    marginTop: -40,
+    zIndex: 4,
+  },
+  avatarHeader: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
+    overflow: "hidden",
+    /** Anel na cor do fundo: separa o avatar da foto da capa. */
+    borderWidth: 3,
+    borderColor: colors.background,
+  },
+  identityEdit: {
+    alignSelf: "flex-end",
+    marginBottom: 4,
+  },
+  identityInfo: {
+    paddingHorizontal: spacing.md,
+    marginTop: spacing.sm + 2,
+  },
+  countsInline: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    marginTop: spacing.sm,
+    gap: 6,
+  },
+  countInlineItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  countInlineNumber: {
+    fontSize: fontSize.xsPlus,
+    lineHeight: 18,
+    fontWeight: "700",
+    color: colors.text,
+  },
+  countInlineLabel: {
+    fontSize: fontSize.xsPlus,
+    lineHeight: 18,
+  },
+  countInlineDot: {
+    fontSize: fontSize.xsPlus,
+    lineHeight: 18,
+  },
+  identityBio: {
+    marginTop: spacing.sm + 2,
+    fontSize: fontSize.sm,
+    lineHeight: 20,
+    color: colors.text,
   },
 });
