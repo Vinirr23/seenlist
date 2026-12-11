@@ -17,6 +17,9 @@ import {
 } from "@/lib/achievements";
 
 const BADGE_SIZE = 56;
+/** Emblema pequeno da linha compacta (2026-12-11, opção B): 4 emblemas sobrepostos à direita do progresso. */
+const STACK_BADGE_SIZE = 36;
+const STACK_OVERLAP = 8;
 
 /**
  * NOVO (2026-10-17, card "Conquistas" de volta pro Perfil — mockup
@@ -89,7 +92,8 @@ export const AchievementsCard = memo(function AchievementsCard() {
   const unlockedCount = Object.values(state.unlocked).filter(Boolean).length;
   const percent = total > 0 ? Math.round((unlockedCount / total) * 100) : 0;
   const featured = resolveFeaturedAchievements(featuredIds, state);
-  const remaining = total - featured.length;
+  /** Linha única (progresso + emblemas) quando há emblema pra mostrar; vazio mantém o card de incentivo. */
+  const compact = isLoading || featured.length > 0;
 
   return (
     <View style={styles.section}>
@@ -106,17 +110,58 @@ export const AchievementsCard = memo(function AchievementsCard() {
         </View>
       </Pressable>
 
-      <Glass style={styles.card}>
+      <Glass style={compact ? [styles.card, styles.cardCompact] : styles.card}>
         {isLoading ? (
-          <>
-            <Skeleton width="60%" height={14} style={{ marginBottom: spacing.sm }} />
-            <Skeleton width="100%" height={6} borderRadius={radius.full} style={{ marginBottom: spacing.md }} />
-            <View style={styles.badgeRow}>
+          <View style={styles.compactRow}>
+            <View style={styles.compactProgress}>
+              <Skeleton width="70%" height={14} style={{ marginBottom: spacing.sm }} />
+              <Skeleton width="100%" height={6} borderRadius={radius.full} />
+            </View>
+            <View style={styles.badgeStack}>
               {[0, 1, 2, 3].map((i) => (
-                <Skeleton key={i} width={BADGE_SIZE} height={BADGE_SIZE} borderRadius={radius.full} />
+                <Skeleton
+                  key={i}
+                  width={STACK_BADGE_SIZE}
+                  height={STACK_BADGE_SIZE}
+                  borderRadius={radius.full}
+                  style={i > 0 ? { marginLeft: -STACK_OVERLAP } : undefined}
+                />
               ))}
             </View>
-          </>
+          </View>
+        ) : featured.length > 0 ? (
+          /*
+           * LINHA ÚNICA (2026-12-11, opção B do mockup) — à esquerda o texto
+           * pequeno "24 de 28 desbloqueadas" + 86% e a barra (iguais ao que
+           * já existia); à direita os emblemas em destaque, pequenos e
+           * sobrepostos, cada um ainda abrindo o detalhe. O "+N" e os nomes
+           * saíram daqui: "Ver todas" (cabeçalho) leva à lista completa.
+           */
+          <View style={styles.compactRow}>
+            <View style={styles.compactProgress}>
+              <View style={styles.progressRow}>
+                <Text style={styles.progressLabelCompact} numberOfLines={1}>
+                  {t("achievements.cardUnlockedCount", { current: unlockedCount, total })}
+                </Text>
+                <Text style={styles.progressPercentCompact}>{percent}%</Text>
+              </View>
+              <View style={styles.progressTrackCompact}>
+                <View style={[styles.progressFill, { width: `${percent}%` }]} />
+              </View>
+            </View>
+            <View style={styles.badgeStack}>
+              {featured.map((achievement, index) => (
+                <Pressable
+                  key={achievement.id}
+                  hitSlop={4}
+                  style={index > 0 ? { marginLeft: -STACK_OVERLAP } : undefined}
+                  onPress={() => router.push(`/profile/achievements/${achievement.id}`)}
+                >
+                  <Image source={achievement.colorImage} style={styles.stackBadgeImage} resizeMode="contain" />
+                </Pressable>
+              ))}
+            </View>
+          </View>
         ) : (
           <>
             <View style={styles.progressRow}>
@@ -129,36 +174,12 @@ export const AchievementsCard = memo(function AchievementsCard() {
               <View style={[styles.progressFill, { width: `${percent}%` }]} />
             </View>
 
-            {featured.length === 0 ? (
-              <View style={styles.emptyState}>
-                <Feather name="award" size={22} color={colors.muted} style={{ opacity: 0.5 }} />
-                <Text variant="muted" style={styles.emptyStateText}>
-                  {t("achievements.cardEmptyHint")}
-                </Text>
-              </View>
-            ) : (
-              <View style={styles.badgeRow}>
-                {featured.map((achievement) => (
-                  <Pressable
-                    key={achievement.id}
-                    style={styles.badgeSlot}
-                    onPress={() => router.push(`/profile/achievements/${achievement.id}`)}
-                  >
-                    <Image source={achievement.colorImage} style={styles.badgeImage} resizeMode="contain" />
-                    <Text numberOfLines={2} style={styles.badgeName}>
-                      {t(achievement.titleKey)}
-                    </Text>
-                  </Pressable>
-                ))}
-                {remaining > 0 && (
-                  <Pressable style={styles.badgeSlot} onPress={() => router.push("/profile/achievements")}>
-                    <View style={styles.remainingCircle}>
-                      <Text style={styles.remainingText}>+{remaining}</Text>
-                    </View>
-                  </Pressable>
-                )}
-              </View>
-            )}
+            <View style={styles.emptyState}>
+              <Feather name="award" size={22} color={colors.muted} style={{ opacity: 0.5 }} />
+              <Text variant="muted" style={styles.emptyStateText}>
+                {t("achievements.cardEmptyHint")}
+              </Text>
+            </View>
           </>
         )}
       </Glass>
@@ -197,6 +218,44 @@ const styles = StyleSheet.create({
   card: {
     padding: spacing.md,
     borderRadius: radius.lg,
+  },
+  cardCompact: {
+    padding: spacing.sm + 6,
+  },
+  compactRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm + 6,
+  },
+  compactProgress: {
+    flex: 1,
+    minWidth: 0,
+  },
+  progressLabelCompact: {
+    flexShrink: 1,
+    fontSize: fontSize.xsPlus,
+    lineHeight: 18,
+    color: colors.text,
+  },
+  progressPercentCompact: {
+    fontSize: fontSize.xsPlus,
+    lineHeight: 18,
+    fontWeight: "700",
+    color: colors.primary,
+  },
+  progressTrackCompact: {
+    height: 7,
+    borderRadius: radius.full,
+    backgroundColor: "rgba(255,255,255,0.08)",
+    overflow: "hidden",
+  },
+  badgeStack: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  stackBadgeImage: {
+    width: STACK_BADGE_SIZE,
+    height: STACK_BADGE_SIZE,
   },
   progressRow: {
     flexDirection: "row",
