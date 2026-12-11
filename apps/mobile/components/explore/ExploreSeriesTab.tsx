@@ -9,6 +9,7 @@ import { useTranslation } from "@/lib/i18n/LocaleProvider";
 import { highlightTitle } from "@/lib/i18n/highlightTitle";
 import { DiscoverCarousel } from "./DiscoverCarousel";
 import { GenreChips } from "./GenreChips";
+import { ExploreSectionDivider } from "./ExploreSectionDivider";
 import { MemoryGameEntryCard } from "@/components/games/MemoryGameEntryCard";
 import { colors, spacing } from "@/lib/theme";
 
@@ -85,9 +86,13 @@ export const ExploreSeriesTab = memo(function ExploreSeriesTab() {
     [t]
   );
 
+  /** Gêneros só aparecem se carregando ou com algum gênero (mesma regra interna do `GenreChips`) — a linha acompanha. */
+  const showGenres = favoriteGenresLoading || topSeriesGenres.length > 0;
+
   return (
     <View style={styles.wrap}>
       <DiscoverCarousel
+        sectionGap={24}
         title={trendingTitle}
         items={trendingSeries.items}
         isLoading={trendingSeries.isLoading}
@@ -95,28 +100,43 @@ export const ExploreSeriesTab = memo(function ExploreSeriesTab() {
       />
 
       {/* NOVO (2026-12-10) — entrada do jogo da memória, logo depois do primeiro carrossel. */}
+      <ExploreSectionDivider />
       <MemoryGameEntryCard />
 
       {showBecauseYouWatched && (
-        <DiscoverCarousel
-          title={becauseYouWatchedTitle}
-          items={becauseYouWatched.items}
-          isLoading={anchorLoading || becauseYouWatched.isLoading}
-          viewAllHref={anchor ? `/explore/similar/series/${anchor.id}?title=${encodeURIComponent(anchor.title)}` : undefined}
-        />
+        <>
+          <ExploreSectionDivider />
+          <DiscoverCarousel
+            sectionGap={24}
+            title={becauseYouWatchedTitle}
+            items={becauseYouWatched.items}
+            isLoading={anchorLoading || becauseYouWatched.isLoading}
+            viewAllHref={anchor ? `/explore/similar/series/${anchor.id}?title=${encodeURIComponent(anchor.title)}` : undefined}
+          />
+        </>
       )}
 
-      <GenreChips title={t("explore.discover.yourGenres")} genres={topSeriesGenres} isLoading={favoriteGenresLoading} mediaType="series" />
+      {showGenres && (
+        <>
+          <ExploreSectionDivider />
+          <GenreChips title={t("explore.discover.yourGenres")} genres={topSeriesGenres} isLoading={favoriteGenresLoading} mediaType="series" />
+        </>
+      )}
 
       {showForYou && (
-        <DiscoverCarousel
-          title={forYouTitle}
-          items={forYou.items}
-          isLoading={favoriteGenresLoading || forYou.isLoading}
-          viewAllHref={topGenre ? `/explore/genre/series/${topGenre.genreId}` : undefined}
-        />
+        <>
+          <ExploreSectionDivider />
+          <DiscoverCarousel
+            sectionGap={24}
+            title={forYouTitle}
+            items={forYou.items}
+            isLoading={favoriteGenresLoading || forYou.isLoading}
+            viewAllHref={topGenre ? `/explore/genre/series/${topGenre.genreId}` : undefined}
+          />
+        </>
       )}
 
+      <ExploreSectionDivider />
       <DiscoverCarousel
         title={onTheAirTitle}
         items={onTheAirSeries.items}

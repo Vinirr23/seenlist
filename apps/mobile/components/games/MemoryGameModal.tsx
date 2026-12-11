@@ -56,7 +56,20 @@ import { colors, fontSize, radius, spacing } from "@/lib/theme";
 const LOGO = require("@/assets/images/splash-mark.png");
 
 const GAP = 7;
-const COLUMNS = 4;
+const COLUMNS = 3;
+/**
+ * LAYOUT (2026-12-10, a pedido — "solução pra essa quantidade de espaço
+ * vago", opção A): 3 colunas × 4 linhas, com o tamanho das cartas calculado
+ * pelo espaço LIVRE da tela (largura E altura), em vez de 4×3 fixo pela
+ * largura (que deixava ~30% da tela vazia embaixo). A proporção da carta
+ * (altura/largura) fica entre `MIN_RATIO` e `MAX_RATIO`: 1.5 é o pôster
+ * (2:3); em telas mais baixas a carta encurta até 1.35 antes de encolher
+ * o tabuleiro todo.
+ */
+const MAX_RATIO = 1.5;
+const MIN_RATIO = 1.35;
+/** Altura reservada pro texto-dica acima do tabuleiro (linha ~16 + margem 8 + folga). */
+const HINT_RESERVE = 28;
 const FLIP_MS = 380;
 const MISMATCH_MS = 800;
 const ENTER_MS = 520;
@@ -103,6 +116,8 @@ export function MemoryGameModal({ onClose, origin }: MemoryGameModalProps) {
   const [finish, setFinish] = useState<FinishState | null>(null);
   const [rank, setRank] = useState<RankState>({ status: "loading" });
   const [boardOrigin, setBoardOrigin] = useState<{ x: number; y: number } | null>(null);
+  /** Altura livre da área do jogo (abaixo dos chips), medida por `onLayout`. 0 = ainda não medida. */
+  const [areaHeight, setAreaHeight] = useState(0);
 
   const reduceMotionRef = useRef(false);
   const firstRef = useRef<number | null>(null);
@@ -118,10 +133,15 @@ export function MemoryGameModal({ onClose, origin }: MemoryGameModalProps) {
   const flips = useRef(Array.from({ length: DECK_SIZE }, () => new Animated.Value(0))).current;
   const enters = useRef(Array.from({ length: DECK_SIZE }, () => new Animated.Value(0))).current;
 
-  const boardWidth = width - spacing.md * 2;
-  const cardW = (boardWidth - GAP * (COLUMNS - 1)) / COLUMNS;
-  const cardH = cardW * 1.5;
   const rows = DECK_SIZE / COLUMNS;
+  const maxBoardWidth = width - spacing.md * 2;
+  const maxCardW = (maxBoardWidth - GAP * (COLUMNS - 1)) / COLUMNS;
+  // Altura máxima de cada carta pra as `rows` linhas + hint caberem na área livre (sem medir ainda: só a largura manda).
+  const maxCardH = areaHeight > 0 ? (areaHeight - HINT_RESERVE - GAP * (rows - 1)) / rows : maxCardW * MAX_RATIO;
+  const cardH = Math.min(maxCardW * MAX_RATIO, maxCardH);
+  // Largura: a da tela, ou menos se a carta ficaria mais "magra" que 1:`MIN_RATIO` (assim ela encurta até MIN_RATIO antes de o tabuleiro encolher).
+  const cardW = Math.min(maxCardW, cardH / MIN_RATIO);
+  const boardWidth = cardW * COLUMNS + GAP * (COLUMNS - 1);
   const boardHeight = rows * cardH + (rows - 1) * GAP;
 
   const later = useCallback((fn: () => void, ms: number) => {
@@ -358,6 +378,7 @@ export function MemoryGameModal({ onClose, origin }: MemoryGameModalProps) {
               {best != null && <Chip text={t("memoryGame.record", { n: best })} />}
             </View>
 
+            <View style={styles.flex} onLayout={(e) => setAreaHeight(e.nativeEvent.layout.height)}>
             {loadState === "loading" && (
               <View style={styles.center}>
                 <ActivityIndicator color={colors.primary} />
@@ -451,6 +472,7 @@ export function MemoryGameModal({ onClose, origin }: MemoryGameModalProps) {
                 </View>
               </>
             )}
+            </View>
 
             {finish && (
               <Animated.View style={[styles.overlay, { opacity: finishFade }]}>

@@ -57,7 +57,7 @@ export function MemoryGameEntryCard() {
 }
 
 const styles = StyleSheet.create({
-  wrap: { paddingHorizontal: spacing.md, marginTop: spacing.sm, marginBottom: spacing.xs },
+  wrap: { paddingHorizontal: spacing.md, marginBottom: spacing.lg },
   card: {
     flexDirection: "row",
     alignItems: "center",

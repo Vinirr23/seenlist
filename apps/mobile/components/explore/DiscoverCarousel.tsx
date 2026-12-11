@@ -58,11 +58,20 @@ export const DiscoverCarousel = memo(function DiscoverCarousel({
   items,
   isLoading,
   viewAllHref,
+  sectionGap,
 }: {
   title: ReactNode;
   items: DiscoverItem[];
   isLoading: boolean;
   viewAllHref?: string;
+  /**
+   * NOVO (2026-12-10, a pedido — linhas de separação em Explorar, opção B
+   * "24 / linha / 24", igual às telas de detalhe) — espaço embaixo do
+   * carrossel. Omitido = 32 (padrão de sempre, usado em Séries/Filmes/
+   * Perfil); Explorar passa 24 pra a linha cair no mesmo ritmo das telas
+   * de detalhe.
+   */
+  sectionGap?: number;
 }) {
   const router = useRouter();
   /**
@@ -125,7 +134,7 @@ export const DiscoverCarousel = memo(function DiscoverCarousel({
   const showSkeleton = isLoading || !statusesLoaded;
 
   return (
-    <View style={styles.section}>
+    <View style={sectionGap != null ? [styles.section, { marginBottom: sectionGap }] : styles.section}>
       {viewAllHref ? (
         <Pressable style={styles.titleRow} onPress={() => router.push(viewAllHref as never)}>
           <View style={styles.titleGrow}>{title}</View>

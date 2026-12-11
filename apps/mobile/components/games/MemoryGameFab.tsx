@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState } from "react";
-import { Animated, Easing, Pressable, StyleSheet, View } from "react-native";
+import { useRef, useState } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import { useReducedMotion } from "react-native-reanimated";
 import { MemoryGameModal, type MemoryGameOrigin } from "@/components/games/MemoryGameModal";
 import { useTranslation } from "@/lib/i18n/LocaleProvider";
 import { colors, elevation, radius, spacing } from "@/lib/theme";
@@ -25,24 +24,9 @@ const SIZE = 54;
 
 export function MemoryGameFab({ bottom }: { bottom: number }) {
   const { t } = useTranslation();
-  const reducedMotion = useReducedMotion();
   const [open, setOpen] = useState(false);
   const [origin, setOrigin] = useState<MemoryGameOrigin | undefined>(undefined);
   const buttonRef = useRef<View>(null);
-  const pulse = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    if (reducedMotion) return;
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulse, { toValue: 1, duration: 2400, easing: Easing.out(Easing.ease), useNativeDriver: true }),
-        Animated.timing(pulse, { toValue: 0, duration: 0, useNativeDriver: true }),
-      ])
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [pulse, reducedMotion]);
-
   const openGame = () => {
     buttonRef.current?.measureInWindow((x, y, w, h) => {
       setOrigin({ x: x + w / 2, y: y + h / 2 });
@@ -53,18 +37,7 @@ export function MemoryGameFab({ bottom }: { bottom: number }) {
   return (
     <>
       <View style={[styles.wrapper, { bottom }]} pointerEvents="box-none">
-        {!reducedMotion && (
-          <Animated.View
-            pointerEvents="none"
-            style={[
-              styles.pulseRing,
-              {
-                opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.7, 0] }),
-                transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.5] }) }],
-              },
-            ]}
-          />
-        )}
+        <View style={styles.shadowDisc} pointerEvents="none" />
         <Pressable
           ref={buttonRef}
           collapsable={false}
@@ -74,18 +47,17 @@ export function MemoryGameFab({ bottom }: { bottom: number }) {
           accessibilityRole="button"
           accessibilityLabel={t("memoryGame.fabLabel")}
         >
-          <View style={styles.inner}>
-            <LinearGradient
-              colors={["#f3bd62", "#e8a33d", "#c8861f"]}
-              locations={[0, 0.55, 1]}
-              start={{ x: 0.5, y: 0 }}
-              end={{ x: 0.5, y: 1 }}
-              style={StyleSheet.absoluteFillObject}
-              pointerEvents="none"
-            />
-            <View style={styles.miniCard}>
-              <Image source={LOGO} style={styles.miniLogo} contentFit="contain" />
-            </View>
+          <LinearGradient
+            colors={["#f3bd62", "#e8a33d", "#c8861f"]}
+            locations={[0, 0.55, 1]}
+            start={{ x: 0.5, y: 0 }}
+            end={{ x: 0.5, y: 1 }}
+            style={styles.disc}
+            pointerEvents="none"
+          />
+          <View style={styles.rim} pointerEvents="none" />
+          <View style={styles.miniCard}>
+            <Image source={LOGO} style={styles.miniLogo} contentFit="contain" />
           </View>
         </Pressable>
       </View>
@@ -96,25 +68,40 @@ export function MemoryGameFab({ bottom }: { bottom: number }) {
 
 const styles = StyleSheet.create({
   wrapper: { position: "absolute", right: spacing.md, width: SIZE, height: SIZE },
-  pulseRing: { ...StyleSheet.absoluteFillObject, borderRadius: radius.full, borderWidth: 2, borderColor: "rgba(232,163,61,0.7)" },
-  button: {
-    width: SIZE,
-    height: SIZE,
+  /**
+   * CORREÇÃO (2026-12-10, "o botão não ficou totalmente redondo, tem umas
+   * falhas nos lados, em cima e em baixo") — antes: gradiente de 52px DENTRO
+   * de uma borda translúcida de 1px num círculo de 54px com `overflow:
+   * "hidden"`, e a sombra saindo de um `Pressable` sem fundo. Três contornos
+   * quase iguais mas não idênticos → falhas de antialiasing nos 4 pontos
+   * cardeais. Agora todas as camadas são o MESMO círculo de 54px: disco de
+   * sombra com fundo sólido (a sombra sai de um círculo cheio), gradiente com
+   * `borderRadius` próprio (sem `overflow: hidden`) e a borda clara como
+   * camada por cima. Sem pulso (a pedido).
+   */
+  shadowDisc: {
+    ...StyleSheet.absoluteFillObject,
     borderRadius: radius.full,
+    backgroundColor: colors.primary,
     shadowColor: colors.primary,
     shadowOpacity: 0.45,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 6 },
     elevation: elevation.high.elevation,
   },
-  inner: {
-    flex: 1,
+  button: {
+    width: SIZE,
+    height: SIZE,
     borderRadius: radius.full,
-    overflow: "hidden",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.28)",
     alignItems: "center",
     justifyContent: "center",
+  },
+  disc: { ...StyleSheet.absoluteFillObject, borderRadius: radius.full },
+  rim: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: radius.full,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.28)",
   },
   miniCard: {
     width: 26,
