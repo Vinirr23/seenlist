@@ -9,6 +9,7 @@ import { useTranslation } from "@/lib/i18n/LocaleProvider";
 import { highlightTitle } from "@/lib/i18n/highlightTitle";
 import { DiscoverCarousel } from "./DiscoverCarousel";
 import { GenreChips } from "./GenreChips";
+import { MemoryGameEntryCard } from "@/components/games/MemoryGameEntryCard";
 import { colors, spacing } from "@/lib/theme";
 
 /**
@@ -109,6 +110,9 @@ export const ExploreMoviesTab = memo(function ExploreMoviesTab() {
         isLoading={trendingMovies.isLoading}
         viewAllHref="/explore/all/trending_movies"
       />
+
+      {/* NOVO (2026-12-10) — entrada do jogo da memória, logo depois do primeiro carrossel. */}
+      <MemoryGameEntryCard />
 
       {showBecauseYouWatched && (
         <DiscoverCarousel

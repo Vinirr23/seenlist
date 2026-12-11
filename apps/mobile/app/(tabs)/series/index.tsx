@@ -23,6 +23,7 @@ import { ContinueWatchingListRow, ESPACO_ENTRE_CARDS } from "@/components/media/
 import { ViewModeToggle } from "@/components/media/ViewModeToggle";
 import { EmptyShelf } from "@/components/media/EmptyShelf";
 import { EmptyLibraryHero } from "@/components/media/EmptyLibraryHero";
+import { MemoryGameFab } from "@/components/games/MemoryGameFab";
 import { DiscoverCarousel } from "@/components/explore/DiscoverCarousel";
 import { PageError } from "@/components/media/PageError";
 import { UpcomingEpisodeCard } from "@/components/media/UpcomingEpisodeCard";
@@ -811,6 +812,25 @@ export default function SeriesHomeScreen() {
     [router]
   );
 
+  /**
+   * NOVO (a pedido, 2026-12-10 — "gostei do botão flutuante", jogo da
+   * memória) — o botão só aparece quando o hero "Tudo em dia!" está na
+   * tela: a pessoa JÁ tem séries (`continueWatching.length > 0`), a busca
+   * de pendências terminou (`nextEpisodesLoaded`) e não sobrou nenhuma
+   * (`visibleContinueWatching.length === 0`) — exatamente o ramo que
+   * renderiza `EmptyLibraryHero` com `seriesHome.emptyCaughtUpTitle`.
+   * Nunca no vazio "nunca adicionou nada" e nunca com série pendente.
+   */
+  const showMemoryGameFab =
+    tab === "minha-lista" &&
+    !isError &&
+    viewModeReady &&
+    !isLoading &&
+    !pularSecaoRecente &&
+    continueWatching.length > 0 &&
+    nextEpisodesLoaded &&
+    visibleContinueWatching.length === 0;
+
   return (
     <Screen padded={false}>
       {/*
@@ -1219,6 +1239,7 @@ export default function SeriesHomeScreen() {
           )}
         </ScrollView>
       )}
+      {showMemoryGameFab && <MemoryGameFab bottom={tabBarClearance} />}
       </GlassTargetProvider>
 
     </Screen>

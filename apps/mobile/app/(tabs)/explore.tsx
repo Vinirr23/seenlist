@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ScrollView, View, StyleSheet } from "react-native";
 import { Screen, GlassTargetProvider, AmbientGlow, type GlowBlob } from "@/components/ui";
 import { SearchBar } from "@/components/explore/SearchBar";
+import { SearchHistoryPanel, type SearchHistoryPanelState } from "@/components/explore/SearchHistoryPanel";
 import { SearchResults } from "@/components/explore/SearchResults";
 import { ExploreTabs, type ExploreTab } from "@/components/explore/ExploreTabs";
 import { ExploreMoviesTab } from "@/components/explore/ExploreMoviesTab";
@@ -69,6 +70,9 @@ const EXPLORE_GLOW_BLOBS: GlowBlob[] = [
 export default function ExploreScreen() {
   const tabBarClearance = useTabBarClearance();
   const [query, setQuery] = useState("");
+  // NOVO (2026-12-10) — painel de pesquisas recentes flutuando por cima da tela (ver `SearchHistoryPanel.tsx`): a barra diz quando mostrar, a tela desenha, com `top` = borda de baixo da área de busca.
+  const [historyPanel, setHistoryPanel] = useState<SearchHistoryPanelState | null>(null);
+  const [searchAreaBottom, setSearchAreaBottom] = useState(0);
   // NOVO (a pedido, 2026-10-16 — "em todas as telas adiciona a barra de navegações o esconder ao rolar") — ver `lib/useDockVisibility.tsx`.
   const { reportDockScroll, resetDockVisible } = useDockVisibility();
   // NOVO (2026-12-01) — tocar em "Explorar" no dock com a aba já ativa rola pro topo (resultados da busca OU descoberta; só uma ScrollView existe por vez, então uma ref serve).
@@ -121,8 +125,11 @@ export default function ExploreScreen() {
   return (
     <Screen padded={false}>
       <GlassTargetProvider style={styles.glassFill} background={<AmbientGlow blobs={EXPLORE_GLOW_BLOBS} />}>
-        <View style={styles.searchArea}>
-          <SearchBar onDebouncedChange={setQuery} />
+        <View
+          style={styles.searchArea}
+          onLayout={(event) => setSearchAreaBottom(event.nativeEvent.layout.y + event.nativeEvent.layout.height)}
+        >
+          <SearchBar onDebouncedChange={setQuery} onHistoryPanelChange={setHistoryPanel} />
         </View>
 
         {query ? (
@@ -174,6 +181,8 @@ export default function ExploreScreen() {
             </ScrollView>
           </>
         )}
+
+        {historyPanel && <SearchHistoryPanel {...historyPanel} top={searchAreaBottom} />}
       </GlassTargetProvider>
     </Screen>
   );

@@ -52,3 +52,15 @@ export async function removeSearchHistoryTerm(term: string): Promise<string[]> {
   await writeSearchHistory(next);
   return next;
 }
+
+/**
+ * NOVO (2026-12-10 — "limpar tudo", mockup aprovado) — apaga o histórico
+ * inteiro de pesquisas de uma vez (substitui o (x) de cada linha).
+ */
+export async function clearSearchHistory(): Promise<void> {
+  try {
+    await AsyncStorage.removeItem(HISTORY_KEY);
+  } catch (error) {
+    console.warn("[search] Falha ao limpar o histórico de pesquisas", error);
+  }
+}

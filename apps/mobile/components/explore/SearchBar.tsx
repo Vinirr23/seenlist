@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
-import { View, TextInput, Pressable, StyleSheet } from "react-native";
+import { useCallback, useEffect, useState } from "react";
+import { View, TextInput, Pressable, StyleSheet, Keyboard } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useDebouncedValue } from "@seenlist/hooks";
-import { addSearchHistoryTerm, readSearchHistory, removeSearchHistoryTerm } from "@/lib/search";
-import { Text, Glass } from "@/components/ui";
+import { addSearchHistoryTerm, clearSearchHistory, readSearchHistory } from "@/lib/search";
+import { Glass } from "@/components/ui";
+import type { SearchHistoryPanelState } from "@/components/explore/SearchHistoryPanel";
 import { ChristmasLights } from "@/components/christmas/ChristmasLights";
 import { useTranslation } from "@/lib/i18n/LocaleProvider";
 import { colors, radius, spacing, fontSize } from "@/lib/theme";
@@ -17,7 +18,19 @@ const DEBOUNCE_MS = 400;
  * tempo do toque num item do histórico ser processado antes da
  * lista sumir.
  */
-export function SearchBar({ onDebouncedChange }: { onDebouncedChange: (value: string) => void }) {
+export function SearchBar({
+  onDebouncedChange,
+  onHistoryPanelChange,
+}: {
+  onDebouncedChange: (value: string) => void;
+  /**
+   * NOVO (2026-12-10) — o painel de pesquisas recentes NÃO é mais desenhado
+   * aqui dentro (em fluxo, empurrava os cards pra baixo; ver
+   * `SearchHistoryPanel.tsx`): esta barra só diz à tela QUANDO mostrar e o
+   * que fazer em cada toque — `null` = esconder.
+   */
+  onHistoryPanelChange: (panel: SearchHistoryPanelState | null) => void;
+}) {
   const [value, setValue] = useState("");
   const [focused, setFocused] = useState(false);
   const [history, setHistory] = useState<string[]>([]);
@@ -41,15 +54,29 @@ export function SearchBar({ onDebouncedChange }: { onDebouncedChange: (value: st
     onDebouncedChange("");
   }
 
-  function handleSelectHistoryTerm(term: string) {
-    setValue(term);
-  }
+  const handleClearAllHistory = useCallback(() => {
+    setHistory([]);
+    clearSearchHistory();
+  }, []);
 
-  function handleRemoveHistoryTerm(term: string) {
-    removeSearchHistoryTerm(term).then(setHistory);
-  }
+  const handleDismissHistory = useCallback(() => {
+    // Tirar o foco do campo fecha o painel (o `onBlur` abaixo desliga `focused`).
+    Keyboard.dismiss();
+    setFocused(false);
+  }, []);
 
   const showHistory = focused && !value && history.length > 0;
+
+  useEffect(() => {
+    onHistoryPanelChange(
+      showHistory
+        ? { terms: history, onSelect: setValue, onClearAll: handleClearAllHistory, onDismiss: handleDismissHistory }
+        : null
+    );
+  }, [showHistory, history, handleClearAllHistory, handleDismissHistory, onHistoryPanelChange]);
+
+  // Ao sair da tela, nunca deixa um painel "órfão" aberto.
+  useEffect(() => () => onHistoryPanelChange(null), [onHistoryPanelChange]);
 
   return (
     <View>
@@ -84,25 +111,6 @@ export function SearchBar({ onDebouncedChange }: { onDebouncedChange: (value: st
       </Glass>
       {/* NATAL 2026 — pisca-pisca no topo da caixa de busca (só na temporada). */}
       <ChristmasLights />
-
-      {showHistory && (
-        <Glass style={styles.historyBox}>
-          <Text variant="muted" style={styles.historyLabel}>
-            {t("search.recentSearches").toUpperCase()}
-          </Text>
-          {history.map((term) => (
-            <View key={term} style={styles.historyRow}>
-              <Feather name="clock" size={14} color={colors.muted} />
-              <Pressable style={styles.historyTermButton} onPress={() => handleSelectHistoryTerm(term)}>
-                <Text numberOfLines={1}>{term}</Text>
-              </Pressable>
-              <Pressable onPress={() => handleRemoveHistoryTerm(term)} hitSlop={8}>
-                <Feather name="x" size={14} color={colors.muted} />
-              </Pressable>
-            </View>
-          ))}
-        </Glass>
-      )}
     </View>
   );
 }
@@ -123,32 +131,5 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: fontSize.sm,
     color: colors.text,
-  },
-  // CORREÇÃO (2026-09-04, "vidro que falta") — vira `<Glass>`, mas com
-  // a base ESCURA do web (`rgba(20,22,30,0.85)`) em vez do branco 10%
-  // dos cartões: é um painel flutuante sobre conteúdo, precisa esconder
-  // o que passa por baixo (mesmo critério do dropdown do web).
-  historyBox: {
-    marginTop: spacing.sm,
-    backgroundColor: "rgba(20,22,30,0.85)",
-    borderRadius: radius.md,
-  },
-  historyLabel: {
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.xs,
-    // FASE 2 (consistência visual sistêmica, 2026-09-26) — token formalizado `fontSize.xxs` (era literal 11, mesmo valor).
-    fontSize: fontSize.xxs,
-    letterSpacing: 0.5,
-  },
-  historyRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-  },
-  historyTermButton: {
-    flex: 1,
   },
 });
