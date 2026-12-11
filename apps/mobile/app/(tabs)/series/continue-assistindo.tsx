@@ -103,15 +103,32 @@ export default function ContinueWatchingAllScreen() {
     );
   }, [items]);
 
+  /**
+   * A PEDIDO (2026-12-11, "Continue de onde parou parece redundante com o botão Ver tudo", opção 1) — as séries
+   * "Assistindo" paradas há mais de 14 dias (antes só em `continue-de-onde-parou.tsx`) entram aqui DEPOIS das
+   * recentes, com o rótulo "há X dias" (`staleSince`). A rota antiga continua existindo, mas a Home não aponta mais pra ela.
+   */
+  const staleSeries = useMemo(() => {
+    const cutoff = Date.now() - STALE_AFTER_DAYS * 24 * 60 * 60 * 1000;
+    return (items ?? [])
+      .filter(
+        (item) => item.mediaType === "series" && item.status === "watching" && new Date(item.lastActivityAt).getTime() < cutoff
+      )
+      .sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt));
+  }, [items]);
+  const staleIds = useMemo(() => new Set(staleSeries.map((item) => item.id)), [staleSeries]);
+
   const continueWatching = useMemo(
-    () =>
-      recentSeries
+    () => [
+      ...recentSeries
         .filter((item) => item.status === "watching" || item.status === "up_to_date")
         .sort((a, b) => {
           if (a.status !== b.status) return a.status === "watching" ? -1 : 1;
           return mostRecentActivityAt(b).localeCompare(mostRecentActivityAt(a));
         }),
-    [recentSeries]
+      ...staleSeries,
+    ],
+    [recentSeries, staleSeries]
   );
 
   const [nextEpisodes, setNextEpisodes] = useState<Map<number, NextEpisodeToWatch>>(new Map());
@@ -280,6 +297,7 @@ export default function ContinueWatchingAllScreen() {
                     await refetchSilently();
                     await loadNextEpisodes();
                   }}
+                  staleSince={staleIds.has(item.id) ? item.lastActivityAt : undefined}
                 />
               )
             }

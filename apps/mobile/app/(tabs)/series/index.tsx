@@ -11,13 +11,13 @@ import { recalculateUpToDateSeriesCategoriesThrottled, prefetchSeriesDetails } f
 import { fetchNextEpisodesToWatchDetailed, type NextEpisodeToWatch } from "@/lib/nextEpisodeToWatch";
 import { readNextEpisodesCache, saveNextEpisodesResult } from "@/lib/nextEpisodesCache";
 import { coversAllIds, pendingMapFromCache } from "@/lib/nextEpisodesCacheCore";
+import { useTotalPendingCount } from "@/lib/useTotalPendingCount";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { useFirstRunTutorial } from "@/lib/firstRunTutorial";
 import { useTabBarClearance } from "@/lib/useTabBarClearance";
 import { useDockVisibility, useDockScrollToTop } from "@/lib/useDockVisibility";
 import { Screen, Text, GlassTargetProvider, AmbientGlow } from "@/components/ui";
 import { PosterGrid } from "@/components/media/PosterGrid";
-import { SectionTitle } from "@/components/media/SectionTitle";
 import { ViewAllButton } from "@/components/media/ViewAllButton";
 import { ContinueWatchingListRow, ESPACO_ENTRE_CARDS } from "@/components/media/ContinueWatchingListRow";
 import { ViewModeToggle } from "@/components/media/ViewModeToggle";
@@ -26,6 +26,7 @@ import { EmptyLibraryHero } from "@/components/media/EmptyLibraryHero";
 import { MemoryGameFab } from "@/components/games/MemoryGameFab";
 import { DiscoverCarousel } from "@/components/explore/DiscoverCarousel";
 import { PageError } from "@/components/media/PageError";
+import { SectionTitle } from "@/components/media/SectionTitle";
 import { UpcomingEpisodeCard } from "@/components/media/UpcomingEpisodeCard";
 import { UpcomingEpisodeCardSkeleton } from "@/components/media/UpcomingEpisodeCardSkeleton";
 import { LibraryGridSkeleton } from "@/components/media/LibraryGridSkeleton";
@@ -556,25 +557,54 @@ export default function SeriesHomeScreen() {
    * pra série "watching". Removido — agora as duas listas usam
    * exatamente o mesmo critério (`nextEpisodes.has`), sem bypass.
    */
+  /**
+   * A PEDIDO (2026-12-11, "Continue de onde parou parece redundante com o botão Ver tudo", mockup opção 1) —
+   * "Continue de onde parou" deixou de ser uma seção: as séries paradas há mais de 14 dias entram na MESMA
+   * lista de "Continue assistindo", DEPOIS das recentes, com o mesmo rótulo "há X dias" de antes (`staleSince`).
+   * A busca de pendências continua cobrindo as mesmas séries de antes (`listNeedingEpisodes`: 8 recentes + 8
+   * paradas), então nenhuma série com pendência deixa de ser vista por causa da junção.
+   * `continueDisplayed` = a ordem junta, cortada em `CONTINUE_LIMIT` séries COM pendência (as sem pendência,
+   * que se escondem sozinhas, ficam montadas antes do corte — o card marcado segue colapsando no lugar).
+   */
+  const continueCombined = listNeedingEpisodes;
+  const staleIds = useMemo(() => new Set(staleSeries.map((item) => item.id)), [staleSeries]);
+  const continueDisplayed = useMemo(() => {
+    let pendentes = 0;
+    const out: LibraryItem[] = [];
+    for (const item of continueCombined) {
+      if (nextEpisodes.has(item.id)) {
+        if (pendentes >= CONTINUE_LIMIT) continue;
+        pendentes += 1;
+      } else if (pendentes >= CONTINUE_LIMIT) {
+        continue;
+      }
+      out.push(item);
+    }
+    return out;
+  }, [continueCombined, nextEpisodes]);
   const visibleContinueWatching = useMemo(
-    () => continueWatching.filter((item) => nextEpisodes.has(item.id)),
-    [continueWatching, nextEpisodes]
+    () => continueDisplayed.filter((item) => nextEpisodes.has(item.id)),
+    [continueDisplayed, nextEpisodes]
   );
 
   /**
-   * CORREÇÃO DE CAUSA RAIZ (2026-09-30, mesmo fix acima) — a seção
-   * "Faz um tempo que você não assiste" tinha o mesmo buraco: o modo
-   * GRADE (`<PosterGrid items={visibleStaleSeries}>`) desenhava
-   * `visibleStaleSeries` cru, sem nenhum filtro de pendência real —
-   * só o modo LISTA ficava protegido (mesmo autoesconde do
-   * `ContinueWatchingListRow`). Usado SÓ pelo modo grade desta seção;
-   * o modo lista continua usando `visibleStaleSeries` sem filtro
-   * (o autoesconde do card já resolve lá).
+   * A PEDIDO (2026-12-11, opção B do "Ver tudo") — quantas séries têm pendência de verdade na lista TODA
+   * (recentes + paradas), não só nas exibidas. O botão "Ver tudo" só aparece quando isso é maior que o que a
+   * Home já mostra. Ver `lib/useTotalPendingCount.ts`.
    */
-  const visiblePendingStaleSeries = useMemo(
-    () => visibleStaleSeries.filter((item) => nextEpisodes.has(item.id)),
-    [visibleStaleSeries, nextEpisodes]
+  const continueAllIds = useMemo(
+    () => [...continueWatchingAll, ...staleSeries].map((item) => item.id),
+    [continueWatchingAll, staleSeries]
   );
+  const continueShownIds = useMemo(() => continueCombined.map((item) => item.id), [continueCombined]);
+  const totalPendingContinue = useTotalPendingCount({
+    userId,
+    locale,
+    allIds: continueAllIds,
+    shownIds: continueShownIds,
+    shownPending: nextEpisodes,
+    ready: nextEpisodesLoaded,
+  });
 
   /**
    * CAUSA RAIZ do "a tela atualiza em vez da animação" (2026-09-09,
@@ -793,22 +823,7 @@ export default function SeriesHomeScreen() {
   const naoTemNadaRecente =
     viewModeReady &&
     !isLoading &&
-    (continueWatching.length === 0 || (nextEpisodesLoaded && visibleContinueWatching.length === 0));
-  const temStale = staleSeries.length > 0;
-  /**
-   * CORREÇÃO DE CAUSA RAIZ (2026-12-10, a pedido — "mostra o título mesmo
-   * quando nenhuma série dela tem episódio pendente") — `temStale` só olha o
-   * STATUS ("Assistindo" parada há mais de 14 dias), não se existe episódio
-   * pendente de verdade. Série "Assistindo" sem nada pra ver agora (esperando
-   * episódio novo, ou status ainda não virou "Em dia") fazia: "Continue
-   * assistindo" sumir (`pularSecaoRecente`), o hero "Tudo em dia" não
-   * aparecer e sobrar só o título "Continue de onde parou" sem cards. Mesmo
-   * critério já usado em "Continue assistindo" (`nextEpisodes.has`, via
-   * `visiblePendingStaleSeries`). Enquanto a busca de pendências não termina,
-   * assume que PODE ter (comportamento de antes) pra não piscar o hero.
-   */
-  const temStalePendente = temStale && (!nextEpisodesLoaded || visiblePendingStaleSeries.length > 0);
-  const pularSecaoRecente = naoTemNadaRecente && temStalePendente;
+    (continueCombined.length === 0 || (nextEpisodesLoaded && visibleContinueWatching.length === 0));
 
   /**
    * ESTABILIZADO (2026-09-17, réplica do fix do Perfil — "pode
@@ -835,9 +850,7 @@ export default function SeriesHomeScreen() {
    * Nunca no vazio "nunca adicionou nada" e nunca com série pendente.
    */
   const mostraTudoEmDia =
-    !pularSecaoRecente &&
-    nextEpisodesLoaded &&
-    ((continueWatching.length > 0 && visibleContinueWatching.length === 0) || (continueWatching.length === 0 && temStale));
+    nextEpisodesLoaded && continueCombined.length > 0 && visibleContinueWatching.length === 0;
   // CORREÇÃO (2026-12-10, teste offline — o jogo abria pelo botão da Home, carregava e fechava sozinho com a tela de erro): o botão tinha `!isError`;
   // offline a biblioteca mostra o cache, a busca de rede falha (2 tentativas) e `isError` vira true no meio da partida — o botão desmontava e levava o modal junto (o estado `open` mora no `MemoryGameFab`).
   const showMemoryGameFab = tab === "minha-lista" && viewModeReady && !isLoading && mostraTudoEmDia;
@@ -938,26 +951,7 @@ export default function SeriesHomeScreen() {
             ) : (
               <LibraryListSkeleton />
             )
-          ) : pularSecaoRecente ? (
-            /*
-             * CORREÇÃO DE CAUSA RAIZ (2026-09-22, ver comentário grande
-             * em `naoTemNadaRecente`/`pularSecaoRecente` acima) — não
-             * tem nada "recente" pra mostrar, mas TEM série pendente em
-             * `staleSeries` (seção "Continue de onde parou" logo
-             * abaixo) — então a seção "Continue assistindo" inteira só
-             * desaparece, sem hero de "tudo em dia" nenhum (isso seria
-             * mentira: tem, sim, série pendente, só que na outra
-             * seção).
-             */
-            null
-          ) : continueWatching.length === 0 && temStale ? (
-            /*
-             * NOVO (2026-12-10) — não tem série recente e as paradas não têm
-             * episódio pendente (`pularSecaoRecente` já teria sido verdadeiro
-             * se tivessem): é "Tudo em dia", não "Biblioteca vazia".
-             */
-            tudoEmDiaConteudo
-          ) : continueWatching.length === 0 ? (
+          ) : continueCombined.length === 0 ? (
             /*
               PORTE DO WEB (2026-09-10, auditoria — vazio "de verdade",
               nunca adicionou nada) — o web usa `EmptyLibraryHero`
@@ -1037,7 +1031,7 @@ export default function SeriesHomeScreen() {
             <PosterGrid items={visibleContinueWatching} onPressItem={handlePressItem} />
           ) : (
             <View style={styles.listRows}>
-              {continueWatching.map((item, indice) => {
+              {continueDisplayed.map((item, indice) => {
                 /**
                  * CORREÇÃO (bug real, reportado com print — "série já
                  * em dia ainda na Home", card com formato errado) —
@@ -1079,6 +1073,7 @@ export default function SeriesHomeScreen() {
                     layoutActive={layoutActive}
                     onTransitionActiveChange={handleTransitionActiveChange}
                     onMarkedWatched={handleMarkedWatched}
+                    staleSince={staleIds.has(item.id) ? item.lastActivityAt : undefined}
                   />
                 );
               })}
@@ -1112,7 +1107,7 @@ export default function SeriesHomeScreen() {
             * Agora só aparece quando a busca de pendências terminou e a
             * seção tem série pendente de verdade na tela.
           */}
-          {nextEpisodesLoaded && visibleContinueWatching.length > 0 && continueWatchingAll.length > CONTINUE_LIMIT && (
+          {nextEpisodesLoaded && visibleContinueWatching.length > 0 && totalPendingContinue != null && totalPendingContinue > visibleContinueWatching.length && (
             <ViewAllButton
               label={t("seriesHome.viewAllContinueWatching")}
               onPress={() => router.push("/series/continue-assistindo")}
@@ -1125,83 +1120,6 @@ export default function SeriesHomeScreen() {
             * `/(tabs)/series/watchlist` não foi apagada), só não
             * ocupa mais espaço fixo no fim da Home.
             */}
-
-          {temStalePendente && (
-            <View style={styles.staleSection}>
-              {/*
-                Também é `SectionTitle` no web (`MinhaListaSection.tsx`,
-                mesma pílula de "Continue assistindo").
-                RENOMEADO (2026-09-22, a pedido — "Gostei da frase:
-                Continue de onde parou.") — de "Faz um tempo que você
-                não assiste" (texto literal, sem chave de tradução) pra
-                `seriesHome.continueWhereYouLeftOff`, agora traduzido
-                nos dois lados (ver `translations.ts`).
-              */}
-              <View style={styles.staleTitle}>
-                <SectionTitle>{t("seriesHome.continueWhereYouLeftOff")}</SectionTitle>
-              </View>
-              {viewMode === "grid" ? (
-                <PosterGrid items={visiblePendingStaleSeries} onPressItem={handlePressItem} />
-              ) : !nextEpisodesLoaded ? (
-                <LibraryListSkeleton />
-              ) : (
-                <View style={styles.listRows}>
-                  {visibleStaleSeries.map((item) => {
-                    // Mesma regra do "Continue assistindo" acima (ver
-                    // comentário grande lá, 2026-09-04) — o próprio
-                    // `ContinueWatchingListRow` decide quando não tem
-                    // nada pra mostrar, pra não cortar a animação de
-                    // saída no meio.
-                    return (
-                      <ContinueWatchingListRow
-                        key={item.id}
-                        item={item}
-                        nextEpisode={nextEpisodes.get(item.id) ?? null}
-                        layoutActive={layoutActive}
-                        onTransitionActiveChange={handleTransitionActiveChange}
-                        onMarkedWatched={handleMarkedWatched}
-                        /*
-                          A PEDIDO (2026-09-22, "Há quanto tempo é uma
-                          ideia boa") — só passado aqui, na seção
-                          "Continue de onde parou": o `ContinueWatchingListRow`
-                          das séries "recentes" acima não recebe essa
-                          prop (fica `undefined`, sem label nenhuma).
-                        */
-                        staleSince={item.lastActivityAt}
-                      />
-                    );
-                  })}
-                </View>
-              )}
-
-              {/*
-                CORREÇÃO DE DESEMPENHO (2026-09-27, Etapa 1B, item 5) —
-                mesmo botão/mesma posição do "Ver tudo" de "Continue
-                assistindo" acima, agora que esta seção também tem
-                corte (`CONTINUE_LIMIT`, ver `visibleStaleSeries`) —
-                sem ele, as séries além do corte ficariam inacessíveis.
-                *
-                * CORREÇÃO (2026-09-29, a pedido — mesma correção do
-                * botão acima) — antes aparecia sempre (sem condição
-                * nenhuma além do `staleSeries.length > 0` do bloco por
-                * fora). Agora só aparece quando `staleSeries` (lista
-                * completa, sem corte) tem mais itens do que o limite
-                * já exibido (`CONTINUE_LIMIT`).
-                *
-                * CORREÇÃO DE CAUSA RAIZ (2026-12-10, mesma do botão de
-                * "Continue assistindo" acima) — `staleSeries` também conta
-                * série sem episódio pendente; agora só aparece com busca
-                * de pendências concluída e série pendente de verdade na
-                * seção (`visiblePendingStaleSeries`).
-              */}
-              {nextEpisodesLoaded && visiblePendingStaleSeries.length > 0 && staleSeries.length > CONTINUE_LIMIT && (
-                <ViewAllButton
-                  label={t("seriesHome.viewAllStaleSeries")}
-                  onPress={() => router.push("/series/continue-de-onde-parou")}
-                />
-              )}
-            </View>
-          )}
         </ScrollView>
       )}
       {jaMontouEmBreve && (
