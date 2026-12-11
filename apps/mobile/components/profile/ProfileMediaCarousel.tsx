@@ -196,8 +196,9 @@ const styles = StyleSheet.create({
    *    da lista (`row`) e nos cabeçalhos (`sectionPadded`), que é o
    *    equivalente exato.
    */
+  // 2026-12-11 — vão único de 24 entre blocos do Perfil (era `spacing.xl`, 32).
   section: {
-    marginBottom: spacing.xl,
+    marginBottom: spacing.lg,
   },
   /** CORREÇÃO (2026-09-03, comparado com o web) — era `spacing.sm` (8); o web usa `mb-3` (`ProfileMediaCarousel.tsx`, cabeçalho clicável) = 12px — sem token exato, valor literal. */
   sectionHeader: {

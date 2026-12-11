@@ -409,7 +409,7 @@ export default function ProfileScreen() {
             <View style={styles.section}>
               <AchievementsCard />
             </View>
-            <View style={styles.section}>
+            <View style={styles.sectionStacked}>
               <StatisticsCard />
             </View>
           </View>
@@ -1041,6 +1041,10 @@ const styles = StyleSheet.create({
     marginTop: spacing.lg,
     paddingHorizontal: spacing.md,
   },
+  /** Bloco empilhado logo abaixo de outro `section`: sem `marginTop` (o vão de 24 já vem do `marginBottom` do bloco de cima). */
+  sectionStacked: {
+    paddingHorizontal: spacing.md,
+  },
   achievementsEntry: {
     flexDirection: "row",
     alignItems: "center",
@@ -1113,8 +1117,14 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   /** Ver o comentário no JSX — `mb-6` (24) da `<section>` do web em volta das Recomendações. */
+  /**
+   * ESPAÇAMENTO ÚNICO (2026-12-11) — todo vão entre blocos do Perfil (e da
+   * barra de abas até o 1º bloco) é `spacing.lg` (24). O card de
+   * Recomendações já traz `marginBottom: spacing.sm` (8), então aqui entram
+   * só os 16 que faltam.
+   */
   recommendationsBlock: {
-    marginBottom: spacing.lg,
+    marginBottom: spacing.lg - spacing.sm,
   },
   sectionsWrapper: {
     marginTop: spacing.lg,
