@@ -318,7 +318,7 @@ export default function MovieDetailScreen() {
                 verdade, senão sobraria uma linha separando o nada. */}
             {movie.watchProviders.length > 0 && (
               <View style={styles.section}>
-                <StreamingProviders providers={movie.watchProviders} title={movie.title} />
+                <StreamingProviders providers={movie.watchProviders} />
               </View>
             )}
 

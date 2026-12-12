@@ -5,9 +5,9 @@ import { tmdbImageUrl } from "@/lib/library";
 import { Text, Glass } from "@/components/ui";
 import { radius, spacing, fontSize } from "@/lib/theme";
 import { useTranslation } from "@/lib/i18n/LocaleProvider";
-import { openStreamingSearch } from "@/lib/streamingLinks";
+import { hasStreamingAppLink, openStreamingApp } from "@/lib/streamingLinks";
 
-export function StreamingProviders({ providers, title }: { providers: WatchProvider[]; title?: string }) {
+export function StreamingProviders({ providers }: { providers: WatchProvider[] }) {
   const { t } = useTranslation();
   if (providers.length === 0) return null;
 
@@ -23,9 +23,9 @@ export function StreamingProviders({ providers, title }: { providers: WatchProvi
             <Pressable
               key={provider.id}
               style={({ pressed }) => [styles.item, pressed && styles.itemPressed]}
-              disabled={!title}
-              onPress={() => title && openStreamingSearch(provider, title)}
-              accessibilityRole="link"
+              disabled={!hasStreamingAppLink(provider.id)}
+              onPress={() => openStreamingApp(provider)}
+              accessibilityRole="button"
               accessibilityLabel={provider.name}
             >
               <Glass style={styles.logoWrapper} variant="medium">
@@ -56,7 +56,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 4,
   },
-  /** Feedback ao toque (o logo abre a busca do título no serviço). */
+  /** Feedback ao toque (o logo abre o app do serviço). */
   itemPressed: {
     opacity: 0.6,
   },

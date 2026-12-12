@@ -459,7 +459,7 @@ export default function SeriesDetailScreen() {
                   `app/movies/[id].tsx` pro `StreamingProviders`. */}
               {series.watchProviders.length > 0 && (
                 <View style={styles.sectionItem}>
-                  <SeriesWatchProviders providers={series.watchProviders} title={series.title} />
+                  <SeriesWatchProviders providers={series.watchProviders} />
                 </View>
               )}
 
