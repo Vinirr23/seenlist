@@ -69,6 +69,26 @@ function isReleased(releaseDate: string | null | undefined, todayKey: string): b
 }
 
 /**
+ * NOVO (2026-12-16, a pedido — "ordenar por data de adição, mas quando
+ * um filme passar de 'Em breve' pra 'Minha lista' porque estreou, ele
+ * aparecer no topo e não quando foi adicionado"; reportado com Avengers:
+ * Doomsday × Duna: Parte Três) — momento em que o filme "entrou" em
+ * Minha lista: o MAIS TARDIO entre a data em que foi adicionado e o início
+ * (meia-noite LOCAL) do dia da estreia. Adicionado depois de estrear =
+ * data de adição (igual a antes). Adicionado antes de estrear (ficava em
+ * "Em breve") = dia da estreia, que é quando ele de fato passa pra Minha
+ * lista. Sem `releaseDate`, cai na data de adição. Mesmo critério de dia
+ * (local) de `isReleased`, então os dois nunca discordam.
+ */
+function listEntryKey(createdAt: string, releaseDate: string | null | undefined): string {
+  if (!releaseDate) return createdAt;
+  const premiere = new Date(`${releaseDate}T00:00:00`);
+  if (Number.isNaN(premiere.getTime())) return createdAt;
+  const premiereIso = premiere.toISOString();
+  return premiereIso > createdAt ? premiereIso : createdAt;
+}
+
+/**
  * TASK-099 (correção — pedido do usuário) — tirei a categoria
  * "Assistindo" daqui. Diferente do web (que mantém as 3 categorias
  * lado a lado), a decisão pra este app é que filme não tem estado
@@ -219,7 +239,11 @@ export default function MoviesScreen() {
     () =>
       allWantToWatch
         .filter((item) => isReleased(item.releaseDate, todayKey))
-        .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+        .sort((a, b) => {
+          // Mais recente primeiro pelo momento em que entrou em Minha lista (ver `listEntryKey`); empate desfaz pela data de adição.
+          const byEntry = listEntryKey(b.createdAt, b.releaseDate).localeCompare(listEntryKey(a.createdAt, a.releaseDate));
+          return byEntry !== 0 ? byEntry : b.createdAt.localeCompare(a.createdAt);
+        }),
     [allWantToWatch, todayKey]
   );
 
