@@ -17,6 +17,8 @@ import {
 } from "@expo-google-fonts/plus-jakarta-sans";
 import { AuthProvider } from "@/lib/auth/AuthProvider";
 import { LocaleProvider } from "@/lib/i18n/LocaleProvider";
+import { PremiumProvider } from "@/lib/premium/PremiumProvider";
+import { BackupProvider } from "@/lib/premium/backup/BackupProvider";
 import { DockVisibilityProvider } from "@/lib/useDockVisibility";
 import { ChristmasProvider } from "@/components/christmas/ChristmasProvider";
 import { ChristmasSnow } from "@/components/christmas/ChristmasSnow";
@@ -327,6 +329,8 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <LocaleProvider>
           <AuthProvider>
+            <PremiumProvider>
+            <BackupProvider>
             <View style={{ flex: 1, backgroundColor: colors.background }}>
               <StatusBar style="light" />
               <OfflineBanner />
@@ -378,6 +382,8 @@ export default function RootLayout() {
               </ErrorBoundary>
               <FatalErrorOverlay />
             </View>
+            </BackupProvider>
+            </PremiumProvider>
           </AuthProvider>
         </LocaleProvider>
       </SafeAreaProvider>

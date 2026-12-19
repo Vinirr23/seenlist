@@ -1,7 +1,5 @@
 "use server";
 
-import { createClient as createServiceClient } from "@supabase/supabase-js";
-import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 
 export interface AccountActionState {
@@ -59,40 +57,14 @@ export async function updatePasswordAction(newPassword: string, confirmPassword:
 }
 
 /**
- * "Excluir conta" — precisa da service role key (só existe no
- * servidor, nunca chega no navegador). Apagar o usuário em
- * `auth.users` já limpa `movie_status`/`series_status`/
- * `watched_episodes` sozinho, via `on delete cascade` (definido nas
- * migrations originais) — não precisa apagar cada tabela na mão.
- *
- * Requer a variável de ambiente `SUPABASE_SERVICE_ROLE_KEY`
- * (Supabase → Project Settings → API → service_role) — não existia
- * antes desta tarefa, precisa ser adicionada ao `.env.local`.
+ * "Excluir conta" — BLOQUEADA no site (Premium, Rodada 4). A exclusão só
+ * existe no app (Configurações → Excluir conta), que cancela a assinatura
+ * Google, orienta o cancelamento Apple, apaga dados/arquivos do SeenList
+ * (Edge Function `account-delete`) e trata o backup no Google Drive. Vale
+ * para contas Free e Premium. Esta action não apaga nada, em nenhuma condição.
  */
 export async function deleteAccount(): Promise<AccountActionState> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { error: "Sessão expirada. Entre novamente." };
-
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  if (!serviceRoleKey || !supabaseUrl) {
-    console.error("[account] SUPABASE_SERVICE_ROLE_KEY (ou a URL) não está configurada no servidor.");
-    return { error: "Exclusão de conta não está configurada neste ambiente ainda." };
-  }
-
-  const admin = createServiceClient(supabaseUrl, serviceRoleKey, {
-    auth: { autoRefreshToken: false, persistSession: false },
-  });
-
-  const { error } = await admin.auth.admin.deleteUser(user.id);
-  if (error) {
-    console.error("[account] Falha ao excluir conta", error);
-    return { error: "Não foi possível excluir a conta agora. Tente de novo." };
-  }
-
-  await supabase.auth.signOut();
-  redirect("/login");
+  return {
+    error: "A exclusão de conta só pode ser feita no aplicativo SeenList: Configurações → Excluir conta.",
+  };
 }

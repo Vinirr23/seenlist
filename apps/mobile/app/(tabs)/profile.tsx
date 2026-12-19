@@ -25,6 +25,7 @@ import { Avatar } from "@/components/common/Avatar";
 import { VerifiedBadge } from "@/components/common/VerifiedBadge";
 import { AvatarRowSkeleton } from "@/components/media/AvatarRowSkeleton";
 import { StatisticsCard } from "@/components/profile/StatisticsCard";
+import { AchievementsCard } from "@/components/profile/AchievementsCard";
 import { ProfileRecommendationsPreview } from "@/components/profile/ProfileRecommendationsPreview";
 import { ProfileListsPreview } from "@/components/profile/ProfileListsPreview";
 import { ProfileTabs, type ProfileTab } from "@/components/profile/ProfileTabs";
@@ -404,10 +405,11 @@ export default function ProfileScreen() {
 
         <ProfileTabs active={tab} onChange={handleTabChange} />
 
-        {/* Conquistas agora vivem DENTRO de "Minha Jornada" (faixa no pé do card, 2026-12-11). */}
+        {/* Conquistas (card original) ACIMA de "Minha Jornada" (opção C, 2026-12-11). */}
         {visitedTabs.includes("overview") && (
           <View style={tab === "overview" ? undefined : styles.tabHidden}>
             <View style={styles.section}>
+              <AchievementsCard />
               <StatisticsCard />
             </View>
           </View>

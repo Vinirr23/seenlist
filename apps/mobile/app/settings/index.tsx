@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ScrollView, View, TextInput, Pressable, StyleSheet, Alert } from "react-native";
+import { ScrollView, View, TextInput, Pressable, StyleSheet } from "react-native";
 import { useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import * as Clipboard from "expo-clipboard";
@@ -14,6 +14,11 @@ import { LanguageRow } from "@/components/settings/LanguageRow";
 import { ChangePasswordModal } from "@/components/settings/ChangePasswordModal";
 import { colors, spacing, fontSize } from "@/lib/theme";
 import { useTabBarClearance } from "@/lib/useTabBarClearance";
+import { usePremium } from "@/lib/premium/PremiumProvider";
+import { premiumText } from "@/lib/premium/strings";
+import { useBackup } from "@/lib/premium/backup/BackupProvider";
+import { backupText } from "@/lib/premium/backup/backupStrings";
+import { runAccountDeletion } from "@/lib/premium/deletion/accountDeletion";
 
 const SITE_URL = "https://seenlist.app";
 
@@ -73,10 +78,14 @@ export default function SettingsScreen() {
   const espacoDoDock = useTabBarClearance();
   const router = useRouter();
   const { signOut } = useAuth();
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
+  // SeenList Premium — opção visível para todos (Free: "Conhecer"; Premium: "Ativo").
+  const { isPremium, loading: premiumLoading } = usePremium();
+  const { lastBackupAt } = useBackup();
   const [profile, setProfile] = useState<MyProfileSettings | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [showPasswordModal, setShowPasswordModal] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   // NOVO (2026-09-03, a pedido — "adicionar botão de copiar UID, igual ao web") — porta de `UidRow.tsx` do web (`handleCopy`/`copied`), sem a parte "vidro" do botão (fora do escopo do redesign).
   const [uidCopied, setUidCopied] = useState(false);
 
@@ -90,15 +99,17 @@ export default function SettingsScreen() {
     setProfile((current) => (current ? { ...current, [field]: value } : current));
   }
 
-  function handleDeleteAccount() {
-    Alert.alert(
-      t("settings.deleteAccount"),
-      t("settings.deleteAccountMessage"),
-      [
-        { text: t("common.cancel"), style: "cancel" },
-        { text: t("settings.openSite"), onPress: () => WebBrowser.openBrowserAsync(`${SITE_URL}/profile/settings`) },
-      ]
-    );
+  // Exclusão iniciada no app (Premium N5): cancela cobranças Google, orienta Apple,
+  // apaga dados/arquivos do SeenList e tenta remover o backup do Drive.
+  async function handleDeleteAccount() {
+    if (deleting || !profile) return;
+    setDeleting(true);
+    try {
+      const done = await runAccountDeletion({ locale, userId: profile.userId, isPremium, signOut });
+      if (done) router.replace("/(auth)/login");
+    } finally {
+      setDeleting(false);
+    }
   }
 
   async function handleSignOut() {
@@ -139,6 +150,23 @@ export default function SettingsScreen() {
           * Privacidade → Preferências → ..." virou "Preferências →
           * Conta → Privacidade → ..." (Preferências foi pra cima).
           */}
+        <Glass style={styles.card}>
+          <SettingsRow
+            label={premiumText(locale, "settingsRow")}
+            value={premiumLoading ? undefined : isPremium ? premiumText(locale, "settingsRowActive") : premiumText(locale, "settingsRowFree")}
+            onPress={() => router.push("/premium")}
+            last={!(isPremium && lastBackupAt)}
+          />
+          {isPremium && lastBackupAt && (
+            <SettingsRow
+              label={backupText(locale, "settingsRow")}
+              value={`${lastBackupAt.toLocaleDateString(locale)} ${lastBackupAt.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })}`}
+              onPress={() => router.push("/premium")}
+              last
+            />
+          )}
+        </Glass>
+
         <SectionLabel label={t("settings.section.preferences")} />
         <Glass style={styles.card}>
           <LanguageRow />

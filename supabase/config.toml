@@ -49,3 +49,31 @@ verify_jwt = true
 # ficaria publicamente invocável por qualquer cliente.
 [functions.tmdb-catalog]
 verify_jwt = true
+
+# MODO SOMBRA (2026-12-13) — sincronizador do catálogo compartilhado de
+# episódios. Chamado só por pg_cron/pg_net (servidor-a-servidor, com a
+# chave de serviço); NUNCA pelo app. Toca TMDB_API_KEY e grava só nas
+# tabelas novas do modo sombra. verify_jwt = true explícito.
+[functions.catalog-sync]
+verify_jwt = true
+
+# SEENLIST PREMIUM (2026-12-18) — validação de compras e notificações das lojas.
+#
+# `iap-verify`: chamada pelo app com a sessão do usuário. `verify_jwt = true`
+# (a conta é lida do JWT validado; nunca do corpo da requisição).
+[functions.iap-verify]
+verify_jwt = true
+
+# `iap-notify`: chamada pela Apple (App Store Server Notifications V2), pelo
+# Google (Pub/Sub push) e pelo pg_cron (reconciliação) — nenhum deles tem JWT
+# de usuário, então `verify_jwt = false` é OBRIGATÓRIO aqui. Cada rota se
+# autentica sozinha (JWS da Apple com raiz fixada; segredo na URL + releitura
+# na API do Google; segredo dedicado na reconciliação). Ver comentário no
+# topo de `functions/iap-notify/index.ts`.
+[functions.iap-notify]
+verify_jwt = false
+
+# `account-delete` (exclusão de conta iniciada no app): usa o JWT do usuário
+# validado; faz cancelamento Google, limpeza de Storage e RPC delete_account_data.
+[functions.account-delete]
+verify_jwt = true
