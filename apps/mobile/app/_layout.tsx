@@ -19,6 +19,7 @@ import { AuthProvider } from "@/lib/auth/AuthProvider";
 import { LocaleProvider } from "@/lib/i18n/LocaleProvider";
 import { PremiumProvider } from "@/lib/premium/PremiumProvider";
 import { BackupProvider } from "@/lib/premium/backup/BackupProvider";
+import { BackupDecisionSheet } from "@/components/premium/BackupDecisionSheet";
 import { DockVisibilityProvider } from "@/lib/useDockVisibility";
 import { ChristmasProvider } from "@/components/christmas/ChristmasProvider";
 import { ChristmasSnow } from "@/components/christmas/ChristmasSnow";
@@ -378,6 +379,7 @@ export default function RootLayout() {
                   * "sempre montado".
                   */}
                 <WhatsNewModal />
+                <BackupDecisionSheet />
                 {showAnimatedSplash && <AnimatedSplash onDone={() => setShowAnimatedSplash(false)} />}
               </ErrorBoundary>
               <FatalErrorOverlay />

@@ -72,6 +72,20 @@ export default function PremiumScreen() {
     ]);
   }
 
+  // Backup manual: se a troca do backup do Drive for suspeita (bem menor/ilegível), pede confirmação explícita.
+  async function onBackupNow() {
+    const warning = await bk.backupNow();
+    if (!warning) return;
+    const body =
+      warning.kind === "unreadable"
+        ? bt("overwriteUnreadable")
+        : bt("overwriteSmaller").replace("{new}", String(warning.newRows)).replace("{old}", String(warning.existingRows));
+    Alert.alert(bt("overwriteTitle"), body, [
+      { text: bt("cancel"), style: "cancel" },
+      { text: bt("overwriteYes"), style: "destructive", onPress: () => void bk.backupNow(true) },
+    ]);
+  }
+
   useEffect(() => {
     if (!isPremium) void loadPlans();
   }, [isPremium, loadPlans]);
@@ -152,7 +166,8 @@ export default function PremiumScreen() {
                     </>
                   ) : (
                     <>
-                      <Button onPress={bk.backupNow} loading={bk.busy === "backup"} disabled={bkBusy}>
+                      {bk.autoBlocked && <Text style={[styles.warn, { color: colors.danger }]}>{bt("blockedAuto")}</Text>}
+                      <Button onPress={() => void onBackupNow()} loading={bk.busy === "backup"} disabled={bkBusy}>
                         {bt("backupNow")}
                       </Button>
                       <Button variant="outline" onPress={confirmRestore} loading={bk.busy === "restore"} disabled={bkBusy}>
