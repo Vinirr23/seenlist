@@ -291,31 +291,8 @@ export default function SettingsScreen() {
           </>
         )}
 
-        {/* TASK-171/172 — abre a versão web numa aba dentro do app (mesmo `WebBrowser` já usado pra Sobre/Privacidade/Termos), em vez de reconstruir OAuth e parser de .zip nativo no mobile — os dois já escrevem no mesmo Supabase que o mobile lê, então o resultado aparece aqui na volta, sem duplicar nada. */}
-        {/* CORREÇÃO — ordem interna invertida: web mostra "Migrar do TV
-            Time" ANTES de "Importar do Trakt" (`SettingsPage.tsx`); aqui
-            estava o contrário. As outras 3 linhas desta seção no web
-            (importações pendentes do TV Time, corrigir status de
-            séries, preencher IDs de episódio) continuam de fora — decisão
-            já registrada no comentário do topo deste arquivo (ferramentas
-            avulsas de admin/upload, fazem sentido só no site). */}
-        <SectionLabel label={t("settings.section.importData")} />
-        <Glass style={styles.card}>
-          <SettingsRow label={t("settings.migrateFromTvTime")} onPress={() => WebBrowser.openBrowserAsync(`${SITE_URL}/import/tvtime`)} />
-          <SettingsRow label={t("settings.importFromTrakt")} onPress={() => WebBrowser.openBrowserAsync(`${SITE_URL}/import/trakt`)} last />
-        </Glass>
-
         <SectionLabel label={t("settings.section.app")} />
         <Glass style={styles.card}>
-          {/*
-            * NOVO (2026-10-16, a pedido — backend real dos 4 emblemas
-            * pronto, "não adiciona o card no perfil, coloca dentro de
-            * configurações um botão pra acessar emblemas") — mesma
-            * tela de sempre (`/profile/achievements`), só o ponto de
-            * entrada que mudou de lugar (Perfil → Configurações,
-            * decisão explícita do usuário, não uma escolha minha).
-            */}
-          <SettingsRow label={t("settings.achievements")} onPress={() => router.push("/profile/achievements")} />
           <SettingsRow label={t("settings.sendFeedback")} onPress={() => router.push("/settings/feedback")} />
           <SettingsRow label={t("settings.about")} onPress={() => WebBrowser.openBrowserAsync(`${SITE_URL}/profile/settings/about`)} />
           <SettingsRow label={t("settings.privacyPolicy")} onPress={() => WebBrowser.openBrowserAsync(`${SITE_URL}/profile/settings/privacy`)} />
