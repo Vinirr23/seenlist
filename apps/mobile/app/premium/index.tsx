@@ -97,14 +97,14 @@ export default function PremiumScreen() {
 
   return (
     <Screen padded={false}>
-      <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={8} accessibilityLabel={tx("back")}>
-          <Feather name="arrow-left" size={20} color={colors.muted} />
-        </Pressable>
-        <Text style={styles.headerTitle}>{tx("title")}</Text>
-      </View>
-
       <GlassTargetProvider style={styles.fill} background={<AmbientGlow blobs={GLOW_BLOBS} />}>
+        {/* Cabeçalho DENTRO do provider (como em lists/index.tsx): o brilho de fundo passa por baixo dele, sem emenda/linha. */}
+        <View style={styles.header}>
+          <Pressable onPress={() => router.back()} hitSlop={8} accessibilityLabel={tx("back")}>
+            <Feather name="arrow-left" size={20} color={colors.muted} />
+          </Pressable>
+          <Text style={styles.headerTitle}>{tx("title")}</Text>
+        </View>
         <ScrollView contentContainerStyle={[styles.content, { paddingBottom: showSheet ? spacing.lg : espacoDoDock }]}>
           <Image source={require("@/assets/images/premium-icon.png")} style={isPremium ? styles.heroIconSmall : styles.heroIcon} accessible={false} />
           {loading ? (
@@ -347,17 +347,18 @@ const styles = StyleSheet.create({
   },
   headerTitle: { fontSize: fontSize.lgPlus, fontWeight: "700", color: colors.text },
   content: { paddingHorizontal: spacing.md, gap: spacing.md },
+  // Tíquete sem quadrado (PNG transparente 828×632): proporção mantida.
   heroIcon: {
-    width: 132,
-    height: 132,
+    width: 226,
+    height: 173,
     alignSelf: "center",
     marginTop: spacing.sm,
-    shadowColor: "#7850DC",
-    shadowOpacity: 0.45,
+    shadowColor: "#F5B83C",
+    shadowOpacity: 0.4,
     shadowRadius: 22,
     shadowOffset: { width: 0, height: 8 },
   },
-  heroIconSmall: { width: 88, height: 88, alignSelf: "center" },
+  heroIconSmall: { width: 118, height: 90, alignSelf: "center" },
   headline: { fontSize: fontSize.xl, fontWeight: "800", color: colors.text, textAlign: "center" },
   sub: { fontSize: fontSize.sm, textAlign: "center" },
   card: { borderRadius: 8 },
