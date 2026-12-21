@@ -90,7 +90,8 @@ export async function loadPlanOptions(): Promise<PlanOption[]> {
     // Android: cada oferta-base (sem `id` de oferta promocional) vira um plano.
     const offers: AnyPurchase[] = p.subscriptionOffers ?? [];
     for (const offer of offers) {
-      if (offer.id) continue; // oferta promocional — não usada
+      // No Android o `id` do plano base é o próprio `basePlanId` (openiap: id = offerId ?: basePlanId); só ofertas com `offerId` real são promocionais.
+      if (offer.id && offer.id !== offer.basePlanIdAndroid) continue;
       const plan = PLAN_BY_ID[offer.basePlanIdAndroid ?? ""] ?? PLAN_BY_ID[p.id];
       if (!plan || !offer.offerTokenAndroid) continue;
       options.push({
