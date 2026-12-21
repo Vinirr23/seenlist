@@ -34,6 +34,9 @@ import { LibraryListSkeleton } from "@/components/media/LibraryListSkeleton";
 import { HomeTabs, type HomeTab } from "@/components/media/HomeTabs";
 import { HOME_GLOW_BLOBS } from "@/lib/glowBlobs";
 import { useTranslation } from "@/lib/i18n/LocaleProvider";
+import { usePremium } from "@/lib/premium/PremiumProvider";
+import { PROMO_SHEET_MIN_OPENS, markSheetShown, registerAppOpen, usePremiumPromo } from "@/lib/premium/promoState";
+import { PremiumPromoSheet } from "@/components/premium/PremiumPromo";
 import { translateDayLabel } from "@/lib/i18n/dayLabels";
 import { colors, spacing } from "@/lib/theme";
 
@@ -880,6 +883,46 @@ export default function SeriesHomeScreen() {
     </>
   );
 
+  /**
+   * CONVITE DO PREMIUM (sheet, 1 única vez) — a partir da 3ª abertura do app, só na aba "Minha lista" desta
+   * tela, com a biblioteca já carregada, a tela em foco, sem tutorial de primeiro acesso rolando e fora de
+   * quem já é Premium. Estado local em `lib/premium/promoState.ts`; o sheet só abre `/premium`.
+   */
+  const { isPremium: promoIsPremium, loading: promoPremiumLoading } = usePremium();
+  const promo = usePremiumPromo();
+  const [promoFocused, setPromoFocused] = useState(false);
+  useFocusEffect(
+    useCallback(() => {
+      setPromoFocused(true);
+      return () => setPromoFocused(false);
+    }, [])
+  );
+  useEffect(() => {
+    if (userId) registerAppOpen();
+  }, [userId]);
+  const [promoSheetOpen, setPromoSheetOpen] = useState(false);
+  const promoSheetEligible =
+    promo.ready &&
+    promo.opens >= PROMO_SHEET_MIN_OPENS &&
+    !promo.sheetShown &&
+    !promoIsPremium &&
+    !promoPremiumLoading &&
+    tab === "minha-lista" &&
+    promoFocused &&
+    tutorialReady &&
+    tutorialDecided &&
+    (!tutorialEligible || carouselSeen) &&
+    !tutorial.shouldSpotlight("series") &&
+    !isLoading &&
+    !isError &&
+    !!items;
+  useEffect(() => {
+    if (promoSheetEligible) {
+      markSheetShown();
+      setPromoSheetOpen(true);
+    }
+  }, [promoSheetEligible]);
+
   return (
     <Screen padded={false}>
       {/*
@@ -1202,6 +1245,7 @@ export default function SeriesHomeScreen() {
       )}
       {showMemoryGameFab && <MemoryGameFab bottom={tabBarClearance} />}
       </GlassTargetProvider>
+      {promoSheetOpen && <PremiumPromoSheet onClose={() => setPromoSheetOpen(false)} />}
 
     </Screen>
   );

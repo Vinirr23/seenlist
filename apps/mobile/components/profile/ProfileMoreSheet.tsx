@@ -1,4 +1,4 @@
-import { Modal, Pressable, Share, StyleSheet } from "react-native";
+import { Modal, Pressable, Share, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Feather, MaterialCommunityIcons } from "@expo/vector-icons";
@@ -7,6 +7,8 @@ import { Text, Glass } from "@/components/ui";
 import { colors, radius, spacing, scrim, fontSize } from "@/lib/theme";
 import { useTranslation } from "@/lib/i18n/LocaleProvider";
 import { premiumText } from "@/lib/premium/strings";
+import { usePremium } from "@/lib/premium/PremiumProvider";
+import { markPremiumSeen, usePremiumPromo } from "@/lib/premium/promoState";
 
 /**
  * A PEDIDO (2026-09-15 — "do lado direito, implementa um botão (...)
@@ -32,6 +34,10 @@ export function ProfileMoreSheet({ username, onClose }: { username?: string | nu
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { t, locale } = useTranslation();
+  const { isPremium, loading: premiumLoading } = usePremium();
+  const promo = usePremiumPromo();
+  // "NOVO" no Premium: some depois da 1ª vez que a pessoa abre o Premium (e nunca aparece para quem já é Premium).
+  const showNew = promo.ready && !promo.seenPremium && !isPremium && !premiumLoading;
 
   async function handleShare() {
     if (!username) {
@@ -80,7 +86,9 @@ export function ProfileMoreSheet({ username, onClose }: { username?: string | nu
             <ActionRow
               crown
               label={premiumText(locale, "settingsRow")}
+              badge={showNew ? premiumText(locale, "newBadge") : undefined}
               onPress={() => {
+                markPremiumSeen();
                 onClose();
                 router.push("/premium");
               }}
@@ -105,7 +113,7 @@ export function ProfileMoreSheet({ username, onClose }: { username?: string | nu
   );
 }
 
-function ActionRow({ icon, label, onPress, crown }: { icon?: keyof typeof Feather.glyphMap; label: string; onPress: () => void; crown?: boolean }) {
+function ActionRow({ icon, label, onPress, crown, badge }: { icon?: keyof typeof Feather.glyphMap; label: string; onPress: () => void; crown?: boolean; badge?: string }) {
   return (
     <Pressable style={styles.actionRow} onPress={onPress}>
       {crown ? (
@@ -116,6 +124,11 @@ function ActionRow({ icon, label, onPress, crown }: { icon?: keyof typeof Feathe
         <Feather name={icon!} size={16} color={colors.text} />
       )}
       <Text style={[styles.actionLabel, crown && styles.premiumLabel]}>{label}</Text>
+      {badge ? (
+        <View style={styles.premiumBadge}>
+          <Text style={styles.premiumBadgeText}>{badge}</Text>
+        </View>
+      ) : null}
     </Pressable>
   );
 }
@@ -157,6 +170,18 @@ const styles = StyleSheet.create({
   },
   premiumLabel: {
     fontWeight: "600",
+  },
+  premiumBadge: {
+    borderWidth: 1,
+    borderColor: "rgba(232,163,61,0.6)",
+    borderRadius: 999,
+    paddingHorizontal: 7,
+    paddingVertical: 1,
+  },
+  premiumBadgeText: {
+    fontSize: 10,
+    fontWeight: "700",
+    color: colors.primary,
   },
   cancelButton: {
     marginTop: 8,

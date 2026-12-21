@@ -57,6 +57,10 @@ const ptBR: Dict = {
   terms: "Termos de uso",
   privacy: "Política de privacidade",
   back: "Voltar",
+  promoTitle: "Sua jornada, bem guardada.",
+  promoCta: "Conhecer",
+  promoLater: "Agora não",
+  newBadge: "NOVO",
 };
 
 const en: Dict = {
@@ -110,6 +114,10 @@ const en: Dict = {
   terms: "Terms of use",
   privacy: "Privacy policy",
   back: "Back",
+  promoTitle: "Your journey, safely kept.",
+  promoCta: "Learn more",
+  promoLater: "Not now",
+  newBadge: "NEW",
 };
 
 const es: Dict = {
@@ -163,6 +171,10 @@ const es: Dict = {
   terms: "Términos de uso",
   privacy: "Política de privacidad",
   back: "Volver",
+  promoTitle: "Tu viaje, bien guardado.",
+  promoCta: "Conocer",
+  promoLater: "Ahora no",
+  newBadge: "NUEVO",
 };
 
 const DICTS: Record<Locale, Dict> = { "pt-BR": ptBR, en, es };

@@ -26,6 +26,9 @@ import { VerifiedBadge } from "@/components/common/VerifiedBadge";
 import { AvatarRowSkeleton } from "@/components/media/AvatarRowSkeleton";
 import { StatisticsCard } from "@/components/profile/StatisticsCard";
 import { AchievementsCard } from "@/components/profile/AchievementsCard";
+import { PremiumPromoBanner } from "@/components/premium/PremiumPromo";
+import { usePremium } from "@/lib/premium/PremiumProvider";
+import { usePremiumPromo } from "@/lib/premium/promoState";
 import { ProfileRecommendationsPreview } from "@/components/profile/ProfileRecommendationsPreview";
 import { ProfileListsPreview } from "@/components/profile/ProfileListsPreview";
 import { ProfileTabs, type ProfileTab } from "@/components/profile/ProfileTabs";
@@ -114,6 +117,10 @@ export default function ProfileScreen() {
   const [bio, setBio] = useState<string | null>(null);
   const [username, setUsername] = useState<string | null>(null);
   const [showMore, setShowMore] = useState(false);
+  // Ponto âmbar no "..." enquanto a pessoa ainda não abriu o Premium (some junto com o "NOVO" do sheet; nunca aparece para Premium).
+  const { isPremium: isPremiumUser, loading: premiumLoading } = usePremium();
+  const promo = usePremiumPromo();
+  const showPromoDot = promo.ready && !promo.seenPremium && !isPremiumUser && !premiumLoading;
   const tabBarClearance = useTabBarClearance();
   // NOVO (a pedido, 2026-10-16 — "em todas as telas adiciona a barra de navegações o esconder ao rolar") — ver `lib/useDockVisibility.tsx`.
   const { reportDockScroll } = useDockVisibility();
@@ -335,6 +342,7 @@ export default function ProfileScreen() {
                   <Glass variant="bannerIcon" style={styles.bannerIconButton}>
                     <Feather name="more-horizontal" size={16} color={colors.text} />
                   </Glass>
+                  {showPromoDot && <View pointerEvents="none" style={styles.promoDot} />}
                 </Pressable>
               </GlassTargetProvider>
           </View>
@@ -350,6 +358,7 @@ export default function ProfileScreen() {
               <Glass style={styles.bannerIconButtonFlat}>
                 <Feather name="more-horizontal" size={16} color={colors.muted} />
               </Glass>
+              {showPromoDot && <View pointerEvents="none" style={styles.promoDot} />}
             </PressableScale>
           </View>
         )}
@@ -409,6 +418,7 @@ export default function ProfileScreen() {
         {visitedTabs.includes("overview") && (
           <View style={tab === "overview" ? undefined : styles.tabHidden}>
             <View style={styles.section}>
+              <PremiumPromoBanner />
               <AchievementsCard />
               <StatisticsCard />
             </View>
@@ -663,6 +673,17 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     alignItems: "center",
     justifyContent: "center",
+  },
+  promoDot: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    width: 11,
+    height: 11,
+    borderRadius: 6,
+    backgroundColor: colors.primary,
+    borderWidth: 2,
+    borderColor: colors.background,
   },
   bannerIconButtonFlat: {
     height: 36,
