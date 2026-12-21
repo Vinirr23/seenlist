@@ -912,7 +912,8 @@ export default function SeriesHomeScreen() {
     tutorialReady &&
     tutorialDecided &&
     (!tutorialEligible || carouselSeen) &&
-    !tutorial.shouldSpotlight("series") &&
+    // `shouldSpotlight("series")` fica true para sempre em quem tem biblioteca (o foco só aparece com a lista vazia) — por isso a checagem usa o MESMO critério da tela: foco ativo E biblioteca vazia.
+    !(tutorial.shouldSpotlight("series") && items?.length === 0) &&
     !isLoading &&
     !isError &&
     !!items;
