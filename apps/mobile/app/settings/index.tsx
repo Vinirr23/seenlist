@@ -15,9 +15,6 @@ import { ChangePasswordModal } from "@/components/settings/ChangePasswordModal";
 import { colors, spacing, fontSize } from "@/lib/theme";
 import { useTabBarClearance } from "@/lib/useTabBarClearance";
 import { usePremium } from "@/lib/premium/PremiumProvider";
-import { premiumText } from "@/lib/premium/strings";
-import { useBackup } from "@/lib/premium/backup/BackupProvider";
-import { backupText } from "@/lib/premium/backup/backupStrings";
 import { runAccountDeletion } from "@/lib/premium/deletion/accountDeletion";
 
 const SITE_URL = "https://seenlist.app";
@@ -79,9 +76,8 @@ export default function SettingsScreen() {
   const router = useRouter();
   const { signOut } = useAuth();
   const { t, locale } = useTranslation();
-  // SeenList Premium — opção visível para todos (Free: "Conhecer"; Premium: "Ativo").
-  const { isPremium, loading: premiumLoading } = usePremium();
-  const { lastBackupAt } = useBackup();
+  // O acesso ao SeenList Premium agora fica no sheet do perfil (`ProfileMoreSheet`); aqui só o status, usado na exclusão de conta.
+  const { isPremium } = usePremium();
   const [profile, setProfile] = useState<MyProfileSettings | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [showPasswordModal, setShowPasswordModal] = useState(false);
@@ -150,23 +146,6 @@ export default function SettingsScreen() {
           * Privacidade → Preferências → ..." virou "Preferências →
           * Conta → Privacidade → ..." (Preferências foi pra cima).
           */}
-        <Glass style={styles.card}>
-          <SettingsRow
-            label={premiumText(locale, "settingsRow")}
-            value={premiumLoading ? undefined : isPremium ? premiumText(locale, "settingsRowActive") : premiumText(locale, "settingsRowFree")}
-            onPress={() => router.push("/premium")}
-            last={!(isPremium && lastBackupAt)}
-          />
-          {isPremium && lastBackupAt && (
-            <SettingsRow
-              label={backupText(locale, "settingsRow")}
-              value={`${lastBackupAt.toLocaleDateString(locale)} ${lastBackupAt.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })}`}
-              onPress={() => router.push("/premium")}
-              last
-            />
-          )}
-        </Glass>
-
         <SectionLabel label={t("settings.section.preferences")} />
         <Glass style={styles.card}>
           <LanguageRow />

@@ -1,10 +1,12 @@
 import { Modal, Pressable, Share, StyleSheet } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-import { Feather } from "@expo/vector-icons";
+import { Feather, MaterialCommunityIcons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import { Text, Glass } from "@/components/ui";
 import { colors, radius, spacing, scrim, fontSize } from "@/lib/theme";
 import { useTranslation } from "@/lib/i18n/LocaleProvider";
+import { premiumText } from "@/lib/premium/strings";
 
 /**
  * A PEDIDO (2026-09-15 — "do lado direito, implementa um botão (...)
@@ -29,7 +31,7 @@ import { useTranslation } from "@/lib/i18n/LocaleProvider";
 export function ProfileMoreSheet({ username, onClose }: { username?: string | null; onClose: () => void }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
 
   async function handleShare() {
     if (!username) {
@@ -74,6 +76,15 @@ export function ProfileMoreSheet({ username, onClose }: { username?: string | nu
                 router.push("/settings");
               }}
             />
+            {/* Entrada única do SeenList Premium (antes ficava em Configurações) — mesma tela `/premium`. */}
+            <ActionRow
+              crown
+              label={premiumText(locale, "settingsRow")}
+              onPress={() => {
+                onClose();
+                router.push("/premium");
+              }}
+            />
             <ActionRow
               icon="help-circle"
               label={t("profile.help")}
@@ -94,11 +105,17 @@ export function ProfileMoreSheet({ username, onClose }: { username?: string | nu
   );
 }
 
-function ActionRow({ icon, label, onPress }: { icon: keyof typeof Feather.glyphMap; label: string; onPress: () => void }) {
+function ActionRow({ icon, label, onPress, crown }: { icon?: keyof typeof Feather.glyphMap; label: string; onPress: () => void; crown?: boolean }) {
   return (
     <Pressable style={styles.actionRow} onPress={onPress}>
-      <Feather name={icon} size={16} color={colors.text} />
-      <Text style={styles.actionLabel}>{label}</Text>
+      {crown ? (
+        <LinearGradient colors={["#F6D37A", colors.primary, "#C97F1A"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.premiumChip}>
+          <MaterialCommunityIcons name="crown" size={15} color="#141A2B" />
+        </LinearGradient>
+      ) : (
+        <Feather name={icon!} size={16} color={colors.text} />
+      )}
+      <Text style={[styles.actionLabel, crown && styles.premiumLabel]}>{label}</Text>
     </Pressable>
   );
 }
@@ -127,6 +144,19 @@ const styles = StyleSheet.create({
   actionLabel: {
     fontSize: fontSize.sm,
     color: colors.text,
+  },
+  // Destaque do Premium: ícone da coroa num quadrado arredondado com degradê âmbar (cor da marca); margens negativas mantêm a altura da linha.
+  premiumChip: {
+    width: 26,
+    height: 26,
+    borderRadius: 7,
+    alignItems: "center",
+    justifyContent: "center",
+    marginVertical: -5,
+    marginLeft: -5,
+  },
+  premiumLabel: {
+    fontWeight: "600",
   },
   cancelButton: {
     marginTop: 8,
