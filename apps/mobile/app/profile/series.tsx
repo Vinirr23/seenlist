@@ -99,10 +99,23 @@ export default function ProfileSeriesScreen() {
 
   const sections = useMemo(
     () =>
-      visibleCategories.map((category) => ({
+      visibleCategories.map((category, index) => ({
         slug: category.slug,
         title: t(category.labelKey),
         barColor: category.barColor,
+        // BUG REAL, CAUSA RAIZ ENCONTRADA (a pedido — "espaço entre
+        // categoria e cards está grande") — `SectionSeparatorComponent`
+        // do `SectionList` desenha em volta das DUAS pontas de cada
+        // seção (documentação do React Native: "rendered at the top
+        // AND bottom of each section"), não só "entre categorias" como
+        // parecia: o respiro de `spacing.lg` (24) que devia ficar só
+        // ENTRE categorias também aparecia logo depois da pílula,
+        // somado ao `marginBottom` do próprio título — dobrando o
+        // espaço ali. Removido o `SectionSeparatorComponent`; o respiro
+        // entre categorias agora é um `marginTop` no PRÓPRIO título,
+        // pulado na primeira (`isFirst`), então só existe exatamente
+        // onde deveria.
+        isFirst: index === 0,
         // Cada "linha" da lista virtualizada já vem pronta como um
         // array de até 3 pôsteres, desenhados lado a lado.
         data: chunk(category.items, 3),
@@ -229,7 +242,7 @@ export default function ProfileSeriesScreen() {
           contentContainerStyle={[styles.content, { paddingBottom: espacoDoDock }]}
           stickySectionHeadersEnabled={false}
           renderSectionHeader={({ section }) => (
-            <View style={styles.categoryTitleRow}>
+            <View style={[styles.categoryTitleRow, !section.isFirst && styles.categoryTitleRowSpaced]}>
               <SectionTitle>{section.title}</SectionTitle>
             </View>
           )}
@@ -246,7 +259,6 @@ export default function ProfileSeriesScreen() {
               ))}
             </View>
           )}
-          SectionSeparatorComponent={() => <View style={styles.sectionGap} />}
         />
       )}
       </GlassTargetProvider>
@@ -365,8 +377,12 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginBottom: spacing.sm,
   },
-  sectionGap: {
-    height: spacing.lg,
+  // NOVO (causa raiz do espaço dobrado — ver comentário grande junto a
+  // `isFirst`, acima) — respiro ENTRE categorias, só a partir da 2ª
+  // (pulado na primeira, que já começa logo abaixo da linha do botão
+  // de filtro, sem precisar de respiro extra).
+  categoryTitleRowSpaced: {
+    marginTop: spacing.lg,
   },
   gridRow: {
     flexDirection: "row",
