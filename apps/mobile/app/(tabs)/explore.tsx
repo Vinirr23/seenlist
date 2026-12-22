@@ -198,9 +198,13 @@ const styles = StyleSheet.create({
   // CORREÇÃO (2026-09-03, decisão do usuário: padronizar borda de tela
   // em 16px app-wide) — `paddingHorizontal` era `spacing.lg` (24); web
   // usa `px-4` (`spacing.md`=16) como borda de tela.
+  // A PEDIDO (2026-12-22, "desce um pouco a parte de pesquisa, ela tá
+  // muito lá pra cima") — `paddingTop` era `spacing.sm` (8); o `Screen`
+  // já soma o inset de segurança (`insets.top`) por cima disso, mas a
+  // folga ainda ficava curta. `spacing.md` (16) dá mais respiro.
   searchArea: {
     paddingHorizontal: spacing.md,
-    paddingTop: spacing.sm,
+    paddingTop: spacing.md,
     paddingBottom: spacing.sm,
   },
   content: {
