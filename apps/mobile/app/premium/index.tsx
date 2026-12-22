@@ -367,7 +367,10 @@ const styles = StyleSheet.create({
     width: 226,
     height: 173,
     alignSelf: "center",
-    marginTop: spacing.sm,
+    // marginTop maior que spacing.sm: o ScrollView recorta sua própria viewport
+    // no topo, e o brilho (shadowRadius 22, offset 8) precisa de ~14-22px livres
+    // acima do ícone para não ficar cortado (bug reportado no iOS 1.3.0).
+    marginTop: spacing.lg,
     shadowColor: "#F5B83C",
     shadowOpacity: 0.4,
     shadowRadius: 22,
