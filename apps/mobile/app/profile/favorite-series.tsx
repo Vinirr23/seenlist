@@ -60,8 +60,6 @@ export default function FavoriteSeriesScreen() {
 
   return (
     <Screen padded={false}>
-      <ScreenHeader title={t("profile.favoriteSeries")} />
-
       {/*
         * CORREÇÃO (bug real, reportado — "nenhuma dessas telas tem as
         * manchas azuis de fundo") — esta tela (e as outras 5 subpáginas
@@ -73,6 +71,8 @@ export default function FavoriteSeriesScreen() {
         * tipo de tela (subpágina do Perfil, não uma aba principal).
         */}
       <GlassTargetProvider style={styles.glassFill} background={<AmbientGlow blobs={SUBPAGE_GLOW_BLOBS} />}>
+      {/* CORREÇÃO (bug real, reportado — "emenda/linha no topo") — cabeçalho movido pra DENTRO do provider (mesmo padrão de `premium/index.tsx`/`lists/index.tsx`): o brilho de fundo passa por baixo dele, sem emenda/linha. */}
+      <ScreenHeader title={t("profile.favoriteSeries")} />
       <View style={styles.toggleRow}>
         <ViewModeToggle viewMode={viewMode} onChange={setViewMode} />
       </View>

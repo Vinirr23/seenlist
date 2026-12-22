@@ -46,9 +46,6 @@ export default function ProfileStatsScreen() {
 
   return (
     <Screen padded={false}>
-      {/* `bottomInset` saiu: a barra de navegação agora flutua sobre esta tela (ver `app/_layout.tsx`) e a folga do fim do conteúdo já soma a área segura, via `useTabBarClearance()`. Manter os dois empurrava o conteúdo pra cima duas vezes e ainda tirava o fundo de trás da barra, que é o que dá o efeito de vidro. */}
-      <ScreenHeader title={t("profile.statistics")} />
-
       {/*
         * CORREÇÃO (bug real, reportado — "nenhuma dessas telas tem as
         * manchas azuis de fundo") — mesma correção de `favorite-series.tsx`
@@ -56,6 +53,9 @@ export default function ProfileStatsScreen() {
         * `comments.tsx`/`edit-profile.tsx`.
         */}
       <GlassTargetProvider style={styles.glassFill} background={<AmbientGlow blobs={SUBPAGE_GLOW_BLOBS} />}>
+      {/* `bottomInset` saiu: a barra de navegação agora flutua sobre esta tela (ver `app/_layout.tsx`) e a folga do fim do conteúdo já soma a área segura, via `useTabBarClearance()`. Manter os dois empurrava o conteúdo pra cima duas vezes e ainda tirava o fundo de trás da barra, que é o que dá o efeito de vidro. */}
+      {/* CORREÇÃO (bug real, reportado — "emenda/linha no topo") — cabeçalho movido pra DENTRO do provider (mesmo padrão de `premium/index.tsx`/`lists/index.tsx`): o brilho de fundo passa por baixo dele, sem emenda/linha. */}
+      <ScreenHeader title={t("profile.statistics")} />
       <View style={styles.tabs}>
         <Pressable style={[styles.tabButton, tab === "series" && styles.tabButtonActive]} onPress={() => setTab("series")}>
           <Text style={tab === "series" ? styles.tabLabelActive : styles.tabLabel}>{t("nav.series")}</Text>

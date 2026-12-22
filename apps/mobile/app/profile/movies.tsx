@@ -69,8 +69,6 @@ export default function ProfileMoviesScreen() {
 
   return (
     <Screen padded={false}>
-      <ScreenHeader title={t("nav.movies")} />
-
       {/*
         * CORREÇÃO (bug real, reportado — "nenhuma dessas telas tem as
         * manchas azuis de fundo") — mesma correção de `favorite-series.tsx`
@@ -78,6 +76,8 @@ export default function ProfileMoviesScreen() {
         * `comments.tsx`/`edit-profile.tsx`.
         */}
       <GlassTargetProvider style={styles.glassFill} background={<AmbientGlow blobs={SUBPAGE_GLOW_BLOBS} />}>
+      {/* CORREÇÃO (bug real, reportado — "emenda/linha no topo") — cabeçalho movido pra DENTRO do provider (mesmo padrão de `premium/index.tsx`/`lists/index.tsx`): o brilho de fundo passa por baixo dele, sem emenda/linha. */}
+      <ScreenHeader title={t("nav.movies")} />
       <View style={styles.toggleRow}>
         <ViewModeToggle viewMode={viewMode} onChange={setViewMode} />
       </View>

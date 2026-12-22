@@ -1,19 +1,16 @@
-import { useEffect, useMemo } from "react";
-import { View, StyleSheet, SectionList } from "react-native";
+import { useEffect, useMemo, useState } from "react";
+import { View, StyleSheet, SectionList, Pressable } from "react-native";
 import { useRouter } from "expo-router";
+import { Feather } from "@expo/vector-icons";
 import { useLibraryItems } from "@/lib/useLibraryItems";
-import { useViewModePreference } from "@/lib/useViewModePreference";
 import { SERIES_CATEGORIES } from "@/lib/seriesCategories";
-import { Screen, ScreenHeader, GlassTargetProvider, AmbientGlow } from "@/components/ui";
+import { Screen, ScreenHeader, GlassTargetProvider, AmbientGlow, Text, Glass } from "@/components/ui";
 import { EmptyShelf } from "@/components/media/EmptyShelf";
 import { PageError } from "@/components/media/PageError";
 import { PosterGridItem, usePosterCardWidth, POSTER_GRID_GAP } from "@/components/media/PosterGrid";
-import { MediaListRow } from "@/components/media/MediaListRow";
-import { ViewModeToggle } from "@/components/media/ViewModeToggle";
 import { SectionTitle } from "@/components/media/SectionTitle";
 import { LibraryGridSkeleton } from "@/components/media/LibraryGridSkeleton";
-import { LibraryListSkeleton } from "@/components/media/LibraryListSkeleton";
-import { spacing } from "@/lib/theme";
+import { colors, radius, spacing, fontSize, elevation } from "@/lib/theme";
 import { SUBPAGE_GLOW_BLOBS } from "@/lib/glowBlobs";
 import { useTranslation } from "@/lib/i18n/LocaleProvider";
 import { useTabBarClearance } from "@/lib/useTabBarClearance";
@@ -27,21 +24,25 @@ function chunk<T>(items: T[], size: number): T[][] {
 
 /**
  * TASK-116 (correção — Perfil) — porta de `ProfileSeriesPageView.tsx`
- * + `ProfileSeriesSection.tsx`: 5 categorias com cor própria,
- * alternando grade/lista. Diferente da aba Séries (bottom nav), que
- * só mostra "Continue assistindo" + atalhos — esta tela mostra TUDO,
- * categorizado, de uma vez.
+ * + `ProfileSeriesSection.tsx`: 5 categorias com cor própria. Diferente
+ * da aba Séries (bottom nav), que só mostra "Continue assistindo" +
+ * atalhos — esta tela mostra TUDO, categorizado, de uma vez.
  *
  * CORREÇÃO (bug real, reportado — "desço um pouco e trava", mesma
  * causa de `movies.tsx`/`favorite-series.tsx`/`favorite-movies.tsx`)
  * — trocado `ScrollView`+`.map()` por `SectionList` virtualizada (o
  * equivalente do `FlatList` usado nos outros 3, mas com cabeçalho de
- * categoria — `FlatList` sozinha não suporta seção). Modo grade não
- * tem suporte nativo a colunas no `SectionList`, então cada "linha"
- * da lista já vem pré-agrupada em até 3 pôsteres (`chunk`), desenhada
- * lado a lado — a virtualização continua funcionando normalmente,
- * só a UNIDADE que ela desenha por vez é "uma fileira de 3", não "um
- * pôster".
+ * categoria — `FlatList` sozinha não suporta seção). `SectionList` não
+ * tem suporte nativo a colunas, então cada "linha" da lista já vem
+ * pré-agrupada em até 3 pôsteres (`chunk`), desenhada lado a lado — a
+ * virtualização continua funcionando normalmente, só a UNIDADE que ela
+ * desenha por vez é "uma fileira de 3", não "um pôster".
+ *
+ * NOVO (a pedido, mockup aprovado — https://claude.ai/artifact/Na9mc2ikH748MTvsZLhR96)
+ * — saiu o seletor grade/lista (`ViewModeToggle`/`useViewModePreference`):
+ * a tela agora é só grade. No lugar dele entrou um botão de FILTRO por
+ * categoria (as mesmas 5 de `SERIES_CATEGORIES`) — uma categoria por vez;
+ * escolher outra troca a seleção, e "Todas as categorias" limpa o filtro.
  */
 export default function ProfileSeriesScreen() {
   /*
@@ -55,13 +56,9 @@ export default function ProfileSeriesScreen() {
   const router = useRouter();
   const { t } = useTranslation();
   const { items, isLoading, isError, refetch } = useLibraryItems();
-  const { viewMode, setViewMode, isReady: viewModeReady } = useViewModePreference("profile-series");
   // NOVO (a pedido, 2026-10-16 — "em todas as telas adiciona a barra de
   // navegações o esconder ao rolar") — ver `lib/useDockVisibility.tsx`.
-  const { reportDockScroll, resetDockVisible } = useDockVisibility();
-  useEffect(() => {
-    resetDockVisible();
-  }, [viewMode, resetDockVisible]);
+  const { reportDockScroll } = useDockVisibility();
   const cardWidth = usePosterCardWidth();
 
   const series = useMemo(() => (items ?? []).filter((item) => item.mediaType === "series"), [items]);
@@ -79,20 +76,38 @@ export default function ProfileSeriesScreen() {
     [series]
   );
 
+  // NOVO (filtro por categoria) — uma categoria por vez; `null` = "Todas".
+  const [selectedCategorySlug, setSelectedCategorySlug] = useState<string | null>(null);
+  const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const [filterRowHeight, setFilterRowHeight] = useState(0);
+
+  // Se a categoria filtrada deixar de ter itens (ex.: usuário moveu o
+  // último título dela pra outra categoria enquanto filtrava), limpa o
+  // filtro sozinho em vez de mostrar uma tela vazia sem explicação.
+  useEffect(() => {
+    if (selectedCategorySlug && !nonEmptyCategories.some((c) => c.slug === selectedCategorySlug)) {
+      setSelectedCategorySlug(null);
+    }
+  }, [selectedCategorySlug, nonEmptyCategories]);
+
+  const selectedCategory = selectedCategorySlug
+    ? nonEmptyCategories.find((c) => c.slug === selectedCategorySlug)
+    : undefined;
+  const visibleCategories = selectedCategorySlug
+    ? nonEmptyCategories.filter((c) => c.slug === selectedCategorySlug)
+    : nonEmptyCategories;
+
   const sections = useMemo(
     () =>
-      nonEmptyCategories.map((category) => ({
+      visibleCategories.map((category) => ({
         slug: category.slug,
         title: t(category.labelKey),
         barColor: category.barColor,
         // Cada "linha" da lista virtualizada já vem pronta como um
-        // array — 1 item por linha no modo lista, até 3 no modo
-        // grade. Normaliza os dois modos pro MESMO formato de linha
-        // (array), senão o TypeScript não aceita o tipo do
-        // `SectionList` variar entre os dois modos.
-        data: chunk(category.items, viewMode === "grid" ? 3 : 1),
+        // array de até 3 pôsteres, desenhados lado a lado.
+        data: chunk(category.items, 3),
       })),
-    [nonEmptyCategories, viewMode, t]
+    [visibleCategories, t]
   );
 
   function handlePress(item: { mediaType: "movie" | "series"; id: number }) {
@@ -101,8 +116,6 @@ export default function ProfileSeriesScreen() {
 
   return (
     <Screen padded={false}>
-      <ScreenHeader title={t("nav.series")} />
-
       {/*
         * CORREÇÃO (bug real, reportado — "nenhuma dessas telas tem as
         * manchas azuis de fundo") — mesma correção de `favorite-series.tsx`
@@ -110,16 +123,90 @@ export default function ProfileSeriesScreen() {
         * `comments.tsx`/`edit-profile.tsx`.
         */}
       <GlassTargetProvider style={styles.glassFill} background={<AmbientGlow blobs={SUBPAGE_GLOW_BLOBS} />}>
-      <View style={styles.toggleRow}>
-        <ViewModeToggle viewMode={viewMode} onChange={setViewMode} />
+      {/* CORREÇÃO (bug real, reportado — "emenda/linha no topo") — cabeçalho movido pra DENTRO do provider (mesmo padrão de `premium/index.tsx`/`lists/index.tsx`): o brilho de fundo passa por baixo dele, sem emenda/linha. */}
+      <ScreenHeader title={t("nav.series")} />
+      {/*
+        * NOVO (filtro por categoria) — mesmo lugar onde ficava o
+        * `ViewModeToggle` (fim da linha); `onLayout` mede a altura pra
+        * posicionar o painel exatamente abaixo, mesmo padrão de
+        * `top` já usado em `SearchHistoryPanel`/`explore.tsx`.
+        */}
+      <View style={styles.toggleRow} onLayout={(e) => setFilterRowHeight(e.nativeEvent.layout.height)}>
+        <Pressable
+          onPress={() => setIsFilterOpen((v) => !v)}
+          style={[styles.filterButton, selectedCategory && { backgroundColor: `${selectedCategory.barColor}2e`, borderColor: `${selectedCategory.barColor}73` }]}
+          accessibilityRole="button"
+          accessibilityLabel={t("profile.filterByCategory")}
+        >
+          {selectedCategory ? (
+            <>
+              <View style={[styles.filterDot, { backgroundColor: selectedCategory.barColor }]} />
+              <Text style={styles.filterLabelActive}>{t(selectedCategory.labelKey)}</Text>
+              <Pressable
+                hitSlop={10}
+                onPress={(e) => {
+                  e.stopPropagation();
+                  setSelectedCategorySlug(null);
+                  setIsFilterOpen(false);
+                }}
+              >
+                <Feather name="x" size={14} color={colors.muted} />
+              </Pressable>
+            </>
+          ) : (
+            <>
+              <Feather name="filter" size={14} color={colors.muted} />
+              <Text style={styles.filterLabel}>{t("profile.filter")}</Text>
+            </>
+          )}
+        </Pressable>
       </View>
 
-      {!viewModeReady ? (
-        // CORREÇÃO (2026-09-04, "esqueleto no formato errado por um
-        // instante" — ver `useViewModePreference.ts`).
-        null
-      ) : isLoading ? (
-        <View style={styles.content}>{viewMode === "grid" ? <LibraryGridSkeleton /> : <LibraryListSkeleton />}</View>
+      {isFilterOpen && (
+        <>
+          <Pressable style={[styles.filterScrim, { top: filterRowHeight }]} onPress={() => setIsFilterOpen(false)} />
+          <View style={[styles.filterPanelShadow, { top: filterRowHeight }]}>
+            <Glass style={styles.filterPanel}>
+              <View style={styles.filterPanelHeader}>
+                <Text variant="muted" style={styles.filterPanelLabel}>
+                  {t("profile.filterByCategory").toUpperCase()}
+                </Text>
+              </View>
+              <Pressable
+                style={styles.filterRow}
+                onPress={() => {
+                  setSelectedCategorySlug(null);
+                  setIsFilterOpen(false);
+                }}
+              >
+                <Text style={styles.filterRowLabel}>{t("profile.allCategories")}</Text>
+                {!selectedCategorySlug && <Feather name="check" size={16} color={colors.primary} />}
+              </Pressable>
+              {nonEmptyCategories.map((category) => (
+                <Pressable
+                  key={category.slug}
+                  style={styles.filterRow}
+                  onPress={() => {
+                    setSelectedCategorySlug(category.slug);
+                    setIsFilterOpen(false);
+                  }}
+                >
+                  <View style={styles.filterRowMain}>
+                    <View style={[styles.filterDot, { backgroundColor: category.barColor }]} />
+                    <Text style={styles.filterRowLabel}>{t(category.labelKey)}</Text>
+                  </View>
+                  {selectedCategorySlug === category.slug && <Feather name="check" size={16} color={colors.primary} />}
+                </Pressable>
+              ))}
+            </Glass>
+          </View>
+        </>
+      )}
+
+      {isLoading ? (
+        <View style={styles.content}>
+          <LibraryGridSkeleton />
+        </View>
       ) : isError ? (
         // CORREÇÃO (auditoria de consistência, 2026-09-25 — "erro de
         // rede escondido atrás de um vazio falso") — mesmo padrão de
@@ -135,7 +222,6 @@ export default function ProfileSeriesScreen() {
         </View>
       ) : (
         <SectionList
-          key={viewMode}
           sections={sections}
           keyExtractor={(row, index) => row.map((i) => i.id).join("-") + index}
           onScroll={reportDockScroll}
@@ -147,39 +233,19 @@ export default function ProfileSeriesScreen() {
               <SectionTitle>{section.title}</SectionTitle>
             </View>
           )}
-          renderItem={({ item: row, section }) =>
-            viewMode === "grid" ? (
-              <View style={styles.gridRow}>
-                {row.map((posterItem) => (
-                  <PosterGridItem
-                    key={`${posterItem.mediaType}-${posterItem.id}`}
-                    item={posterItem}
-                    onPress={handlePress}
-                    barColor={section.barColor}
-                    cardWidth={cardWidth}
-                  />
-                ))}
-              </View>
-            ) : (
-              <View style={styles.listRowWrapper}>
-                {row.map((rowItem) => (
-                  <MediaListRow
-                    key={`${rowItem.mediaType}-${rowItem.id}`}
-                    item={rowItem}
-                    onPress={handlePress}
-                    secondaryText={
-                      rowItem.progress && rowItem.progress.totalEpisodes > 0
-                        ? t("seriesHome.episodeProgress", {
-                            watched: rowItem.progress.watchedEpisodes,
-                            total: rowItem.progress.totalEpisodes,
-                          })
-                        : ""
-                    }
-                  />
-                ))}
-              </View>
-            )
-          }
+          renderItem={({ item: row, section }) => (
+            <View style={styles.gridRow}>
+              {row.map((posterItem) => (
+                <PosterGridItem
+                  key={`${posterItem.mediaType}-${posterItem.id}`}
+                  item={posterItem}
+                  onPress={handlePress}
+                  barColor={section.barColor}
+                  cardWidth={cardWidth}
+                />
+              ))}
+            </View>
+          )}
           SectionSeparatorComponent={() => <View style={styles.sectionGap} />}
         />
       )}
@@ -200,6 +266,85 @@ const styles = StyleSheet.create({
     alignItems: "flex-end",
     paddingHorizontal: spacing.md,
     marginBottom: spacing.md,
+  },
+  // NOVO (filtro por categoria) — mesma receita "light" do Glass usada
+  // no botão que ficava aqui (ViewModeToggle), ver comentário grande em
+  // `ViewModeToggle.tsx`.
+  filterButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.xs + 2,
+    backgroundColor: "rgba(80,115,180,0.06)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.1)",
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.sm + 4,
+    paddingVertical: spacing.xs + 4,
+  },
+  filterDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  filterLabel: {
+    fontSize: fontSize.xs + 1,
+    fontWeight: "600",
+    color: colors.muted,
+  },
+  filterLabelActive: {
+    fontSize: fontSize.xs + 1,
+    fontWeight: "700",
+    color: colors.text,
+  },
+  filterScrim: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: "rgba(7,9,13,0.55)",
+    zIndex: 20,
+  },
+  filterPanelShadow: {
+    position: "absolute",
+    left: spacing.md,
+    right: spacing.md,
+    zIndex: 21,
+    borderRadius: radius.md,
+    shadowColor: elevation.high.shadowColor,
+    shadowOpacity: elevation.high.shadowOpacity,
+    shadowRadius: elevation.high.shadowRadius,
+    shadowOffset: elevation.high.shadowOffset,
+    elevation: elevation.high.elevation,
+  },
+  filterPanel: {
+    backgroundColor: "rgba(20,22,30,0.92)",
+    borderRadius: radius.md,
+    overflow: "hidden",
+  },
+  filterPanelHeader: {
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.xs,
+  },
+  filterPanelLabel: {
+    fontSize: fontSize.xxs,
+    letterSpacing: 0.5,
+  },
+  filterRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 1,
+  },
+  filterRowMain: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm + 2,
+  },
+  filterRowLabel: {
+    fontSize: fontSize.sm,
+    color: colors.text,
   },
   /**
    * BUG REAL, CAUSA RAIZ ENCONTRADA (2026-09-17, print real comparado
@@ -227,8 +372,5 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: POSTER_GRID_GAP,
     marginBottom: POSTER_GRID_GAP,
-  },
-  listRowWrapper: {
-    marginBottom: spacing.sm,
   },
 });

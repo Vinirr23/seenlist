@@ -152,11 +152,11 @@ export default function MyCommentsScreen() {
 
   return (
     <Screen padded={false}>
-      {/* CORREÇÃO (Fase 3, achado alto — ScreenHeader não chegou a esta tela) — era um cabeçalho manual, divergente das ~24 telas já convertidas na Fase 2. */}
-      <ScreenHeader title={t("profile.commentsTitle")} />
-
       {/* PORTE DO WEB (2026-09-04, "vidro que falta") — mesmo campo de manchas de `MyCommentsPageView.tsx` do web (ver `lib/glowBlobs.ts`). */}
       <GlassTargetProvider style={styles.glassFill} background={<AmbientGlow blobs={SUBPAGE_GLOW_BLOBS} />}>
+        {/* CORREÇÃO (Fase 3, achado alto — ScreenHeader não chegou a esta tela) — era um cabeçalho manual, divergente das ~24 telas já convertidas na Fase 2. */}
+        {/* CORREÇÃO (bug real, reportado — "emenda/linha no topo") — cabeçalho movido pra DENTRO do provider (mesmo padrão de `premium/index.tsx`/`lists/index.tsx`): o brilho de fundo passa por baixo dele, sem emenda/linha. */}
+        <ScreenHeader title={t("profile.commentsTitle")} />
         {isLoading ? (
           <View style={styles.content}>
             <AvatarRowSkeleton />
