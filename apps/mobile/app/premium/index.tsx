@@ -367,14 +367,7 @@ const styles = StyleSheet.create({
     width: 226,
     height: 173,
     alignSelf: "center",
-    // marginTop maior que spacing.sm: o ScrollView recorta sua própria viewport
-    // no topo, e o brilho (shadowRadius 22, offset 8) precisa de ~14-22px livres
-    // acima do ícone para não ficar cortado (bug reportado no iOS 1.3.0).
-    marginTop: spacing.lg,
-    shadowColor: "#F5B83C",
-    shadowOpacity: 0.4,
-    shadowRadius: 22,
-    shadowOffset: { width: 0, height: 8 },
+    marginTop: spacing.sm,
   },
   heroIconSmall: { width: 118, height: 90, alignSelf: "center" },
   headline: { fontSize: fontSize.xl, fontWeight: "800", color: colors.text, textAlign: "center" },
