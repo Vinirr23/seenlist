@@ -28,13 +28,20 @@ export function HomeTabs({ active, onChange }: { active: HomeTab; onChange: (tab
         active={active}
         onChange={onChange}
         /*
-         * A cápsula fica AZUL em "Em breve" — é o que o web faz
-         * (`HomeTabs.tsx`, TASK-063: "diferenciar visualmente 'Em
-         * breve'"). Como o rótulo é genérico, isso vale pras duas telas
-         * que usam este componente (Séries e Filmes) de uma vez, sem
-         * prop nova em nenhuma delas.
+         * A PEDIDO (2026-12-22, "implementa a trilha de sub-abas" —
+         * mockup aprovado) — trilha flat (`.seg`/`.seg .on` do design
+         * original), sem cápsula deslizante nem cor por aba. A
+         * distinção âmbar/azul por aba (`tone`) que existia antes
+         * saiu junto: o mockup não tem cor por aba, as duas metades
+         * são iguais.
+         *
+         * O rótulo da segunda aba continua o MESMO nas duas telas
+         * (Séries e Filmes) — "na aba filmes, muda o 'em breve' para
+         * 'aguardando estreia'" foi descartado pelo usuário: "Aguardando
+         * estreia" já aparece dentro da aba (`moviesHome.upcoming`,
+         * título da seção), só não é o rótulo da sub-aba em si.
          */
-        tone={active === "em-breve" ? "blue" : "amber"}
+        appearance="pill"
         options={[
           { value: "minha-lista", label: t("seriesHome.tab.myList") },
           { value: "em-breve", label: t("seriesHome.tab.upcoming") },

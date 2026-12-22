@@ -50,6 +50,7 @@ export function SlidingTabs<T extends string>({
   onChange,
   tone = "amber",
   fullWidth = false,
+  appearance = "gel",
 }: {
   options: { value: T; label: string }[];
   active: T;
@@ -64,6 +65,18 @@ export function SlidingTabs<T extends string>({
    * Explorar ficam exatamente como estavam.
    */
   fullWidth?: boolean;
+  /**
+   * A PEDIDO (2026-12-22, "implementa a trilha de sub-abas" — mockup
+   * aprovado, `.seg`/`.seg button`/`.seg .on` do design original) —
+   * variante visual FLAT, sem cápsula deslizante nem cor por aba: as
+   * duas metades ficam iguais (`flex:1`), e a aba ativa só ganha um
+   * painel translúcido (`rgba(255,255,255,.22)`) com um reflexo fino
+   * no topo. Usada hoje só por `HomeTabs.tsx` (Séries/Filmes) — não
+   * mexe em nada do que `ExploreTabs`/`ProfileMediaTabs` já tinham
+   * (continuam no padrão `"gel"`, com a cápsula deslizante medida por
+   * `onLayout`).
+   */
+  appearance?: "gel" | "pill";
 }) {
   const receita = tone === "blue" ? gelBlue : gel;
   const [trackWidth, setTrackWidth] = useState(0);
@@ -229,6 +242,37 @@ export function SlidingTabs<T extends string>({
     inputRange: options.map((_, i) => i),
     outputRange: positions,
   });
+
+  /*
+   * Variante "pill" (flat) — nenhuma medição/capsula/animação acima é
+   * usada aqui de propósito: o visual do mockup não desliza, só troca
+   * o fundo da aba ativa (igual ao `.seg`/`.seg .on` original). Manter
+   * os hooks de `appearance="gel"` sempre chamados (nunca atrás de um
+   * `if`) e simplesmente não usar o resultado deles neste ramo.
+   */
+  if (appearance === "pill") {
+    return (
+      <Glass style={styles.trackPill} variant="light">
+        {options.map((option) => {
+          const isActive = option.value === active;
+          return (
+            <Pressable
+              key={option.value}
+              onPress={() => onChange(option.value)}
+              style={[styles.pillItem, isActive && styles.pillItemActive]}
+            >
+              <Text
+                variant="label"
+                style={isActive ? styles.pillLabelActive : styles.pillLabel}
+              >
+                {option.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </Glass>
+    );
+  }
 
   return (
     <Glass
@@ -426,6 +470,52 @@ const styles = StyleSheet.create({
   },
   labelActive: {
     color: colors.background,
+    fontSize: fontSize.xs,
+    fontWeight: "700",
+    lineHeight: 16,
+  },
+  /**
+   * Variante "pill" (mockup original, `.seg`) — trilha de largura
+   * total, altura fixa 44 (`height:44` do CSS), raio total (`22` =
+   * `44/2`), padding 4 (`p-1`, mesmo `TRACK_PADDING` da variante
+   * "gel"), e as duas abas em `flex:1` (metades iguais — sem medir
+   * nada por `onLayout`, ao contrário da "gel").
+   */
+  trackPill: {
+    flexDirection: "row",
+    alignSelf: "stretch",
+    height: 44,
+    borderRadius: 22,
+    padding: TRACK_PADDING,
+  },
+  /** `.seg button` — `flex:1`, raio um pouco menor que o da trilha. */
+  pillItem: {
+    flex: 1,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  /**
+   * `.seg .on` — painel translúcido + reflexo fino no topo
+   * (`box-shadow: inset 0 1px 0 rgba(255,255,255,.3)` do CSS vira
+   * `borderTopWidth`/`borderTopColor` no RN, que não tem box-shadow
+   * interno nativo).
+   */
+  pillItemActive: {
+    backgroundColor: "rgba(255,255,255,0.22)",
+    borderTopWidth: 1,
+    borderTopColor: "rgba(255,255,255,0.3)",
+  },
+  /** `.seg button` (inativo) — `color: rgba(255,255,255,.78)`. */
+  pillLabel: {
+    color: "rgba(255,255,255,0.78)",
+    fontSize: fontSize.xs,
+    fontWeight: "700",
+    lineHeight: 16,
+  },
+  /** `.seg .on` (ativo) — `color:#fff`. */
+  pillLabelActive: {
+    color: "#fff",
     fontSize: fontSize.xs,
     fontWeight: "700",
     lineHeight: 16,

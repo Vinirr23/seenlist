@@ -5,7 +5,6 @@ import { Ionicons } from "@expo/vector-icons";
 import type { LibraryItem } from "@seenlist/types";
 import { useLibraryItems } from "@/lib/useLibraryItems";
 import { useUpcomingEpisodes } from "@/lib/useUpcomingEpisodes";
-import { useViewModePreference } from "@/lib/useViewModePreference";
 import { useDiscoverList } from "@/lib/useDiscoverList";
 import { recalculateUpToDateSeriesCategoriesThrottled, prefetchSeriesDetails } from "@/lib/seriesDetails";
 import { fetchNextEpisodesToWatchDetailed, type NextEpisodeToWatch } from "@/lib/nextEpisodeToWatch";
@@ -17,10 +16,8 @@ import { useFirstRunTutorial } from "@/lib/firstRunTutorial";
 import { useTabBarClearance } from "@/lib/useTabBarClearance";
 import { useDockVisibility, useDockScrollToTop } from "@/lib/useDockVisibility";
 import { Screen, Text, GlassTargetProvider, AmbientGlow } from "@/components/ui";
-import { PosterGrid } from "@/components/media/PosterGrid";
 import { ViewAllButton } from "@/components/media/ViewAllButton";
 import { ContinueWatchingListRow, ESPACO_ENTRE_CARDS } from "@/components/media/ContinueWatchingListRow";
-import { ViewModeToggle } from "@/components/media/ViewModeToggle";
 import { EmptyShelf } from "@/components/media/EmptyShelf";
 import { EmptyLibraryHero } from "@/components/media/EmptyLibraryHero";
 import { MemoryGameFab } from "@/components/games/MemoryGameFab";
@@ -29,7 +26,6 @@ import { PageError } from "@/components/media/PageError";
 import { SectionTitle } from "@/components/media/SectionTitle";
 import { UpcomingEpisodeCard } from "@/components/media/UpcomingEpisodeCard";
 import { UpcomingEpisodeCardSkeleton } from "@/components/media/UpcomingEpisodeCardSkeleton";
-import { LibraryGridSkeleton } from "@/components/media/LibraryGridSkeleton";
 import { LibraryListSkeleton } from "@/components/media/LibraryListSkeleton";
 import { HomeTabs, type HomeTab } from "@/components/media/HomeTabs";
 import { HOME_GLOW_BLOBS } from "@/lib/glowBlobs";
@@ -158,7 +154,6 @@ export default function SeriesHomeScreen() {
     enabled: upcomingPrefetchReady || tab !== "minha-lista",
     background: tab === "minha-lista",
   });
-  const { viewMode, setViewMode, isReady: viewModeReady } = useViewModePreference("series-library");
   const { t, locale } = useTranslation();
   const { session } = useAuth();
   const userId = session?.user?.id;
@@ -824,24 +819,8 @@ export default function SeriesHomeScreen() {
    * direto pra seção "Continue de onde parou" abaixo.
    */
   const naoTemNadaRecente =
-    viewModeReady &&
     !isLoading &&
     (continueCombined.length === 0 || (nextEpisodesLoaded && visibleContinueWatching.length === 0));
-
-  /**
-   * ESTABILIZADO (2026-09-17, réplica do fix do Perfil — "pode
-   * replicar nas outras abas") — era declarada como `function` normal
-   * dentro do corpo do componente: identidade nova a cada render,
-   * quebrando o `memo()` de `PosterGrid`/`PosterGridItem` (ver
-   * `PosterGrid.tsx`) do mesmo jeito que as funções-seta inline
-   * quebravam o de `ContinueWatchingListRow`.
-   */
-  const handlePressItem = useCallback(
-    (item: LibraryItem) => {
-      router.push(`/series/${item.id}`);
-    },
-    [router]
-  );
 
   /**
    * NOVO (a pedido, 2026-12-10 — "gostei do botão flutuante", jogo da
@@ -856,7 +835,7 @@ export default function SeriesHomeScreen() {
     nextEpisodesLoaded && continueCombined.length > 0 && visibleContinueWatching.length === 0;
   // CORREÇÃO (2026-12-10, teste offline — o jogo abria pelo botão da Home, carregava e fechava sozinho com a tela de erro): o botão tinha `!isError`;
   // offline a biblioteca mostra o cache, a busca de rede falha (2 tentativas) e `isError` vira true no meio da partida — o botão desmontava e levava o modal junto (o estado `open` mora no `MemoryGameFab`).
-  const showMemoryGameFab = tab === "minha-lista" && viewModeReady && !isLoading && mostraTudoEmDia;
+  const showMemoryGameFab = tab === "minha-lista" && !isLoading && mostraTudoEmDia;
 
   /**
    * Hero "Tudo em dia!" + fileira "Populares" — usado nos DOIS casos em que a
@@ -946,7 +925,10 @@ export default function SeriesHomeScreen() {
         pro patamar já resolvido, aceitar o banding como trade-off, ou
         regerar os PNGs de `GLOW_DISCS` com gradiente mais suave).
       */}
-      <GlassTargetProvider style={styles.glassFill} background={<AmbientGlow blobs={HOME_GLOW_BLOBS} />}>
+      <GlassTargetProvider
+        style={styles.glassFill}
+        background={<AmbientGlow blobs={HOME_GLOW_BLOBS} />}
+      >
       <View style={styles.tabsRow}>
         <HomeTabs active={tab} onChange={setTab} />
       </View>
@@ -963,38 +945,25 @@ export default function SeriesHomeScreen() {
           {!isError && !naoTemNadaRecente && (
             <View style={styles.sectionHeader}>
               {/*
-                * A PEDIDO (2026-10-01 — "deixa o 'assistir a seguir' de
-                * séries e filmes sem ser pílula") — era `<SectionTitle>`
-                * (a cápsula de vidro maiúscula portada do web em
-                * 2026-09-09). Trocado por `Text variant="subtitle"`, o
-                * mesmo título "comum" já usado nas telas-irmãs "Ver
-                * tudo" (`continue-assistindo.tsx`/
-                * `continue-de-onde-parou.tsx`) — só esta seção; "Continue
-                * de onde parou" (logo abaixo) e as pílulas de dia de "Em
-                * breve" continuam como estavam, sem pedido pra mudar.
+                * CORREÇÃO (2026-12-22, "quero a tela toda igual...
+                * ainda tem o switch de horizontal e vertical e etc...
+                * deixe tudo igual ao mockup") — o mockup (`.lab`) não
+                * tem alternador de grade/lista nenhum, só o rótulo. O
+                * `ViewModeToggle` e o modo grade (`PosterGrid`) foram
+                * removidos de vez desta tela (decisão do usuário: "Remover
+                * de vez (fiel ao mockup)") — a tela sempre mostra lista
+                * agora, então o cabeçalho também perdeu o
+                * `justifyContent: "space-between"` que existia só pra
+                * abrir espaço pro alternador (ver `styles.sectionHeader`).
                 */}
               <Text variant="subtitle">{t("seriesHome.continueWatching")}</Text>
-              <ViewModeToggle viewMode={viewMode} onChange={setViewMode} />
             </View>
           )}
 
           {isError ? (
             <PageError message={t("seriesHome.errorLoadLibrary")} onRetry={() => refetch()} />
-          ) : !viewModeReady ? (
-            // CORREÇÃO (2026-09-04, "esqueleto no formato errado por um
-            // instante" — ver comentário de `useViewModePreference.ts`)
-            // — enquanto o formato grade/lista de verdade ainda não foi
-            // conferido no `AsyncStorage`, não desenha nenhum esqueleto
-            // — evita mostrar "grade" (suposição) e trocar de formato
-            // na frente da pessoa assim que o valor real (ex.: "lista")
-            // chegar.
-            null
           ) : isLoading ? (
-            viewMode === "grid" ? (
-              <LibraryGridSkeleton />
-            ) : (
-              <LibraryListSkeleton />
-            )
+            <LibraryListSkeleton />
           ) : continueCombined.length === 0 ? (
             /*
               PORTE DO WEB (2026-09-10, auditoria — vazio "de verdade",
@@ -1042,7 +1011,7 @@ export default function SeriesHomeScreen() {
               </View>
             </>
           ) : !nextEpisodesLoaded ? (
-            viewMode === "grid" ? <LibraryGridSkeleton /> : <LibraryListSkeleton />
+            <LibraryListSkeleton />
           ) : visibleContinueWatching.length === 0 ? (
             /*
              * CORREÇÃO DE CAUSA RAIZ (2026-09-04 — "tudo em dia mostra
@@ -1071,8 +1040,6 @@ export default function SeriesHomeScreen() {
               "Populares" inteira neste branch.
             */
             tudoEmDiaConteudo
-          ) : viewMode === "grid" ? (
-            <PosterGrid items={visibleContinueWatching} onPressItem={handlePressItem} />
           ) : (
             <View style={styles.listRows}>
               {continueDisplayed.map((item, indice) => {
@@ -1271,11 +1238,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingBottom: spacing.xl,
   },
-  /** `mb-3` = 12 no web (`MinhaListaSection.tsx`); estava `spacing.sm` = 8. */
+  /**
+   * `mb-3` = 12 no web (`MinhaListaSection.tsx`); estava `spacing.sm` = 8.
+   * CORREÇÃO (2026-12-22, remoção do `ViewModeToggle`, ver comentário no
+   * JSX) — era `flexDirection: "row"` + `justifyContent: "space-between"`
+   * só pra abrir espaço pro alternador do outro lado; sem ele, o
+   * cabeçalho é só o título.
+   */
   sectionHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
     marginBottom: 12,
   },
   /**
